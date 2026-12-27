@@ -11,6 +11,22 @@ namespace UniCore.Infrastructure.Persistence.Queries;
 
 public sealed class AttendanceService(UniCoreDbContext db) : IAttendanceService
 {
+    private TeacherAttendanceScope? _scope;
+
+    public static AttendanceService ForTeacher(UniCoreDbContext context, TeacherAttendanceScope scope)
+        => new(context) { _scope = scope ?? throw new ArgumentNullException(nameof(scope)) };
+
+    private void CheckCourse(Guid courseId)
+    {
+        if (_scope is not null && !_scope.Allows(courseId)) throw new UnauthorizedAccessException();
+    }
+
+    private void CheckSession(AttendanceSession session)
+    {
+        if (_scope is not null && !_scope.Owns(session.TeacherId, session.CourseId))
+            throw new UnauthorizedAccessException();
+    }
+
     public async Task<IReadOnlyList<AttendanceCourseOption>> GetOptionsAsync(CancellationToken ct)
     {
         var options = await (
@@ -29,12 +45,14 @@ public sealed class AttendanceService(UniCoreDbContext db) : IAttendanceService
             orderby teacher.FullName
             select new { assignment.CourseId, Teacher = new AttendanceTeacherOption(teacher.Id, teacher.FullName, teacher.EmployeeNumber) }).ToListAsync(ct);
         var lookup = links.ToLookup(x => x.CourseId, x => x.Teacher);
-        return options.Select(x => new AttendanceCourseOption(x.Id, x.Code, x.Name, x.DepartmentId, x.Department,
+        var result = options.Select(x => new AttendanceCourseOption(x.Id, x.Code, x.Name, x.DepartmentId, x.Department,
             x.ProgramId, x.Program, x.SemesterId, x.SemesterNumber, lookup[x.Id].ToArray())).ToArray();
+        return _scope?.Options(result) ?? result;
     }
 
     public async Task<AttendanceRoster> GetRosterAsync(Guid courseId, CancellationToken ct)
     {
+        CheckCourse(courseId);
         var path = await (
             from course in db.Set<Course>().AsNoTracking()
             join sem in db.Set<Semester>() on course.ParentId equals sem.Id
@@ -55,14 +73,21 @@ public sealed class AttendanceService(UniCoreDbContext db) : IAttendanceService
         // The single-program fallback is explicitly shown to the operator in the roster preview.
         var roster = classRows.Where(x => !x.LegacyProgramLabel || programCount == 1)
             .OrderBy(x => x.StudentNumber, StringComparer.OrdinalIgnoreCase).ToArray();
+        if (_scope is not null && roster.Any(x => x.LegacyProgramLabel))
+            throw new AttendanceConflictException("Student program labels need administrator review before attendance.");
         return new(courseId, roster, roster.Count(x => x.LegacyProgramLabel), classRows.Length - roster.Length);
     }
 
     public async Task<IReadOnlyList<AttendanceSessionSummary>> GetSessionsAsync(CancellationToken ct)
     {
-        var sessions = await db.Set<AttendanceSession>().AsNoTracking()
-            .OrderByDescending(x => x.ClassDate).ThenByDescending(x => x.Period).ToListAsync(ct);
-        var marks = await db.Set<AttendanceMark>().AsNoTracking().ToListAsync(ct);
+        var query = db.Set<AttendanceSession>().AsNoTracking();
+        if (_scope is { } ownerScope)
+            query = query.Where(x => x.TeacherId == ownerScope.TeacherId);
+        var sessions = await query.OrderByDescending(x => x.ClassDate).ThenByDescending(x => x.Period).ToListAsync(ct);
+        if (_scope is { } filter)
+            sessions = sessions.Where(s => filter.Owns(s.TeacherId, s.CourseId)).ToList();
+        var ids = sessions.Select(s => s.Id).ToArray();
+        var marks = await db.Set<AttendanceMark>().AsNoTracking().Where(m => ids.Contains(m.SessionId)).ToListAsync(ct);
         var grouped = marks.ToLookup(x => x.SessionId);
         var courses = await db.Set<Course>().AsNoTracking().ToDictionaryAsync(x => x.Id, ct);
         var teachers = await db.Set<Teacher>().AsNoTracking().ToDictionaryAsync(x => x.Id, ct);
@@ -73,6 +98,7 @@ public sealed class AttendanceService(UniCoreDbContext db) : IAttendanceService
     {
         var session = await db.Set<AttendanceSession>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct)
             ?? throw new KeyNotFoundException("Attendance session not found.");
+        CheckSession(session);
         var course = await db.Set<Course>().AsNoTracking().SingleAsync(x => x.Id == session.CourseId, ct);
         var teacher = await db.Set<Teacher>().AsNoTracking().SingleAsync(x => x.Id == session.TeacherId, ct);
         var marks = await db.Set<AttendanceMark>().AsNoTracking().Where(x => x.SessionId == id).ToListAsync(ct);
@@ -89,6 +115,8 @@ public sealed class AttendanceService(UniCoreDbContext db) : IAttendanceService
 
     public async Task<AttendanceSessionDetail> CreateAsync(AttendanceCreateRequest request, CancellationToken ct)
     {
+        if (_scope is not null && !_scope.Owns(request.TeacherId, request.CourseId))
+            throw new UnauthorizedAccessException();
         AttendanceRules.ValidateSession(request.CourseId, request.TeacherId, request.ClassDate, request.Period);
         if (request.Marks is null || request.Marks.Any(x => x is null)) throw new ArgumentException("Marks are required.");
         var assigned = await db.Set<TeacherCourseAssignment>().AnyAsync(x => x.CourseId == request.CourseId && x.TeacherId == request.TeacherId, ct)
@@ -109,6 +137,7 @@ public sealed class AttendanceService(UniCoreDbContext db) : IAttendanceService
     {
         var session = await db.Set<AttendanceSession>().FindAsync(new object?[] { id }, ct)
             ?? throw new KeyNotFoundException("Attendance session not found.");
+        CheckSession(session);
         if (request.Revision != session.Revision)
             throw new AttendanceConflictException("This attendance register has changed. Reopen it before saving.");
         if (request.Marks is null || request.Marks.Any(x => x is null)) throw new ArgumentException("Marks are required.");
@@ -123,13 +152,15 @@ public sealed class AttendanceService(UniCoreDbContext db) : IAttendanceService
 
     public async Task<IReadOnlyList<AttendanceReportRow>> GetReportAsync(Guid courseId, CancellationToken ct)
     {
+        CheckCourse(courseId);
+        var owner = _scope?.TeacherId;
         if (!await db.Set<Course>().AnyAsync(x => x.Id == courseId, ct))
             throw new KeyNotFoundException("Course not found.");
         var rows = await (
             from mark in db.Set<AttendanceMark>().AsNoTracking()
             join session in db.Set<AttendanceSession>() on mark.SessionId equals session.Id
             join student in db.Students on mark.StudentId equals student.Id
-            where session.CourseId == courseId
+            where session.CourseId == courseId && (owner == null || session.TeacherId == owner)
             select new { student.Id, student.StudentNumber, student.FirstName, student.LastName, mark.Status }).ToListAsync(ct);
         return rows.GroupBy(x => new { x.Id, x.StudentNumber, x.FirstName, x.LastName }).Select(group =>
         {

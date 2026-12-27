@@ -35,7 +35,9 @@ public partial class WorkspacePage : ContentPage
         InitializeComponent(); _studentsView = new UniCore.App.Views.Students.StudentsView(studentApi, photoApi, academicApi);
         _academicView = new UniCore.App.Views.Academic.AcademicView(academicApi);
         _teachersView = new UniCore.App.Views.Teachers.TeachersView(teacherApi, academicApi);
-        _attendanceView = new UniCore.App.Views.Attendance.AttendanceView(attendanceApi);
+        _attendanceView = new UniCore.App.Views.Attendance.AttendanceView(
+            viewModel.User.Roles.Count() == 1 && viewModel.User.Roles.Contains("Teacher")
+                ? attendanceApi.ForTeacher() : attendanceApi);
         _gradingEditor = new UniCore.App.Views.Examinations.GradingEditor(gradingApi);
         _teacherApi = userAdminApi;
         _userAdminView = new UniCore.App.Views.Users.UserAdministrationView(userAdminApi);

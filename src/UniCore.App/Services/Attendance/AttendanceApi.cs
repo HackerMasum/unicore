@@ -5,7 +5,8 @@ namespace UniCore.App.Services.Attendance;
 
 public sealed class AttendanceApi(IAuthenticatedApiClient client)
 {
-    private const string Endpoint = "api/attendance/";
+    private string Endpoint { get; init; } = "api/attendance/";
+    public AttendanceApi ForTeacher() => new(client) { Endpoint = "api/teacher/me/attendance/" };
     public Task<List<AttendanceCourseOption>> GetOptionsAsync() => client.GetAsync<List<AttendanceCourseOption>>(Endpoint + "options");
     public Task<AttendanceRoster> GetRosterAsync(Guid courseId) => client.GetAsync<AttendanceRoster>($"{Endpoint}roster/{courseId}");
     public Task<List<AttendanceSessionSummary>> GetSessionsAsync() => client.GetAsync<List<AttendanceSessionSummary>>(Endpoint + "sessions");

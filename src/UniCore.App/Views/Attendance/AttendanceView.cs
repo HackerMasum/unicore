@@ -173,6 +173,7 @@ public sealed class AttendanceView : ContentView
         {
             teachers = course.SelectedIndex >= 0 ? courses[course.SelectedIndex].Teachers : [];
             Reset(teacher, teachers.Select(x => $"{x.Name} · {x.EmployeeNumber}"));
+            if (teachers.Count == 1) teacher.SelectedIndex = 0;
         };
         var date = new DatePicker { Date = DateTime.Today, MinimumDate = new DateTime(2000, 1, 1), MaximumDate = DateTime.Today };
         var period = Choice("Select period");

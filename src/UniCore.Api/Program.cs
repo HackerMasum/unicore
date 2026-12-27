@@ -72,6 +72,7 @@ app.MapAcademicEndpoints();
 app.MapTeacherEndpoints();
 app.MapTeacherAccessEndpoints();
 app.MapAttendanceEndpoints();
+app.MapTeacherAttendance();
 app.MapExaminationEndpoints();
 app.MapGradingEndpoints();
 app.MapResultPreviewEndpoints();
