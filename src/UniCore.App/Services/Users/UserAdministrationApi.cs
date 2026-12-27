@@ -19,8 +19,27 @@ public sealed record FacultyChoice(Guid TeacherId, string EmployeeNumber, string
 public sealed record FacultyLink(Guid UserId, Guid TeacherId);
 public sealed record MyCourseRow(Guid CourseId, string Code, string Name, decimal Credits);
 
+public sealed record TeacherExamRow(Guid Id, string CourseCode, string Title, string Batch, DateOnly ExamDate,
+    decimal MaximumMarks, bool IsPublished);
+public sealed record TeacherExamSheet(int Revision, bool IsPublished, decimal MaximumMarks, List<TeacherExamStudent> Students);
+public sealed record TeacherSaveResult(int Revision);
+public sealed class TeacherExamStudent
+{
+    public Guid Id { get; init; }
+    public string StudentNumber { get; init; } = "";
+    public string FullName { get; init; } = "";
+    public decimal? Marks { get; set; }
+}
+
 public sealed class UserAdministrationApi(IAuthenticatedApiClient client)
 {
+    public Task<List<TeacherExamRow>> TeacherExamsAsync()
+        => client.GetAsync<List<TeacherExamRow>>("api/teacher/me/exams/");
+    public Task<TeacherExamSheet> TeacherSheetAsync(Guid id)
+        => client.GetAsync<TeacherExamSheet>($"api/teacher/me/exams/{id}");
+    public Task<TeacherSaveResult> SaveTeacherMarksAsync(Guid id, int revision, Dictionary<Guid, decimal> changes)
+        => client.PutAsync<TeacherSaveResult>($"api/teacher/me/exams/{id}/marks",
+            new { Revision = revision, Marks = changes.Select(x => new { StudentId = x.Key, Marks = x.Value }).ToArray() });
     public Task<List<FacultyChoice>> ProfilesAsync()
         => client.GetAsync<List<FacultyChoice>>("api/admin/teacher-links/profiles");
     public Task<FacultyLink> LinkAsync(FacultyLink request)

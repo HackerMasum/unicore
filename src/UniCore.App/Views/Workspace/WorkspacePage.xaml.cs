@@ -17,6 +17,7 @@ public partial class WorkspacePage : ContentPage
     private readonly UniCore.App.Views.Academic.AcademicView _academicView;
     private readonly UniCore.App.Views.Teachers.TeachersView _teachersView;
     private readonly UniCore.App.Views.Attendance.AttendanceView _attendanceView;
+    private UniCore.App.Views.Examinations.TeacherMarksView? _marksView;
     private readonly UniCore.App.Views.Examinations.GradingEditor _gradingEditor;
     private readonly UniCore.App.Views.Users.UserAdministrationView _userAdminView;
 
@@ -318,6 +319,13 @@ public partial class WorkspacePage : ContentPage
     {
         var module = _viewModel.SelectedModule; if (module.Key == ModuleKey.Students) { ModuleHost.Content = _studentsView; _ = _studentsView.RefreshAsync(); return; }
 
+        if (module.Key == ModuleKey.Examinations && _viewModel.User.Roles.Count() == 1 &&
+            _viewModel.User.Roles.Contains("Teacher"))
+        {
+            _marksView ??= new UniCore.App.Views.Examinations.TeacherMarksView(_teacherApi);
+            ModuleHost.Content = _marksView;
+            return;
+        }
         if (module.Key == ModuleKey.Examinations) { ModuleHost.Content = new UniCore.App.Views.Examinations.ExaminationWorkspace(_gradingEditor); return; }
         if (module.Key == ModuleKey.Attendance)
         {

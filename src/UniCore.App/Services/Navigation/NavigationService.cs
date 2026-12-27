@@ -110,14 +110,13 @@ public sealed class NavigationService : INavigationService
             ModuleKey.Dashboard => true,
             ModuleKey.Settings => true,
 
-            ModuleKey.Attendance => isAdministrator ||
+            ModuleKey.Attendance or ModuleKey.Examinations => isAdministrator ||
                 (user.Roles.Count() == 1 && user.Roles.Contains("Teacher")),
             ModuleKey.Users => isSuperAdmin,
 
             ModuleKey.Students or
             ModuleKey.Academic or
             ModuleKey.Teachers or
-            ModuleKey.Examinations or
             ModuleKey.Accounts => isAdministrator,
 
             _ => false
