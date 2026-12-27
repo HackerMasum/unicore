@@ -1,5 +1,6 @@
 using UniCore.App.Models.Students;
 using UniCore.App.Services.Students;
+using UniCore.App.Services.Academic;
 using Microsoft.Maui.Controls.Shapes;
 using System.Globalization;
 
@@ -9,6 +10,8 @@ public sealed class StudentsView : ContentView
 {
     private readonly IStudentApi _api;
     private readonly IStudentPhotoApi _photos;
+    private readonly AcademicApi _academic;
+    private AcademicPathSelection? _academicSelection;
     private IReadOnlyList<StudentResponse> _students = Array.Empty<StudentResponse>();
     private readonly VerticalStackLayout _root = new() { Spacing = 12 };
     private readonly Label _message = new() { TextColor = Color.FromArgb("#B45309"), IsVisible = false };
@@ -24,9 +27,9 @@ public sealed class StudentsView : ContentView
     private bool _busy;
     private static readonly string[] Statuses = ["Active", "Inactive", "On leave", "Suspended", "Dropped out", "Transferred", "Graduated", "Archived"];
 
-    public StudentsView(IStudentApi api, IStudentPhotoApi photos)
+    public StudentsView(IStudentApi api, IStudentPhotoApi photos, AcademicApi academic)
     {
-        _api = api; _photos = photos;
+        _api = api; _photos = photos; _academic = academic;
         _message.PropertyChanged += (_, e) => { if(e.PropertyName == nameof(Label.Text)) _message.IsVisible = !string.IsNullOrWhiteSpace(_message.Text); };
         Content = new ScrollView { Content = _root };
     }
@@ -272,7 +275,8 @@ public sealed class StudentsView : ContentView
             catch { if(version==_generation) _message.Text="Some photographs could not be loaded. Refresh to retry."; }
         }
     }
-    private void Field(VerticalStackLayout section,string key,string? value,bool editable)
+    private void Field(VerticalStackLayout section,string key,string? value,bool editable,
+        Picker? academicPicker = null, Func<string?>? academicValue = null)
     {
         var required = key is "StudentNumber" or "FirstName" or "LastName";
         var label = Text(System.Text.RegularExpressions.Regex.Replace(key,"([a-z])([A-Z])","$1 $2") + (required ? " *" : ""),13,true);
@@ -288,13 +292,14 @@ public sealed class StudentsView : ContentView
             "Nationality" => ["Bangladeshi","Other"],
             "GuardianRelationship" => ["Father","Mother","Brother","Sister","Uncle","Aunt","Other"],
             "AdmissionType" => ["Regular","Transfer","International"],
-            "Department" => ["CSE","EEE","Civil Engineering","BBA","English","Economics"],
-            "Semester" => ["1","2","3","4","5","6","7","8"],
             "Section" => ["A","B","C","D"],
             _ => null
         };
         View control;
-        if (options != null) {
+        if (academicPicker != null && academicValue != null) {
+            _fields[key] = academicValue;
+            control = academicPicker;
+        } else if (options != null) {
             var choices = options.ToList();
             if (!string.IsNullOrWhiteSpace(value) && !choices.Contains(value)) choices.Add(value);
             if (key is "Gender" or "StudyShift") {
@@ -429,6 +434,9 @@ public sealed class StudentsView : ContentView
         if (error != null)
             return error;
 
+        var academicError = _academicSelection?.Error(key);
+        if (academicError != null) return academicError;
+
         if (key == "StudentNumber" && value != null
             && _students.Any(s =>
                 s.Id != _editingStudentId
@@ -458,6 +466,10 @@ private string? Value(string key) { var value=_fields[key](); return string.IsNu
     private async Task OpenAsync(StudentResponse? student,bool editable)
     {
         await Run(async ()=> {
+            // Load the catalog before leaving the directory. A load error never overwrites a profile.
+            _academicSelection = null;
+            if (editable)
+                _academicSelection = await AcademicPathSelection.LoadAsync(_academic, student?.Profile, student != null);
             Reset(student==null?"Register student":editable?"Edit student":"Student profile"); _fields.Clear(); _errors.Clear();
             _fieldChecks.Clear();
             _fieldControls.Clear();
@@ -613,12 +625,29 @@ private string? Value(string key) { var value=_fields[key](); return string.IsNu
             panels[3].Children.Add(FormCard(section12724)); keys[3].AddRange(new string[] {"FatherName","FatherOccupation","FatherPhone","MotherName","MotherOccupation","MotherPhone","GuardianName","GuardianRelationship","GuardianPhone","GuardianAddress"});
             var section13670 = new VerticalStackLayout { Spacing=10 };
             section13670.Children.Add(Text("Academic",18,true));
-            Field(section13670,"Faculty",p.Faculty,editable);
-            Field(section13670,"Department",p.Department,editable);
-            Field(section13670,"Program",p.Program,editable);
+            void AcademicField(string key, string? value, int index)
+            {
+                var selection = _academicSelection;
+                Field(section13670, key, value, editable,
+                    editable ? selection?.Pickers[index] : null,
+                    editable && selection != null ? () => selection.Value(index) : null);
+            }
+            AcademicField("Faculty", p.Faculty, 0);
+            AcademicField("Department", p.Department, 1);
+            AcademicField("Program", p.Program, 2);
             Field(section13670,"AcademicSession",p.AcademicSession,editable);
             Field(section13670,"Batch",p.Batch,editable);
-            Field(section13670,"Semester",p.Semester,editable);
+            AcademicField("Semester", p.Semester, 3);
+            if (editable && _academicSelection != null)
+            {
+                _academicSelection.Changed += () =>
+                {
+                    foreach (var key in AcademicPathSelection.Keys)
+                        if (_fieldChecks.TryGetValue(key, out var check)) check();
+                };
+                if (_academicSelection.HasLegacyValue)
+                    section13670.Children.Add(Text("Existing academic labels are preserved until you choose a new complete path. Legacy values need review.", 12));
+            }
             Field(section13670,"Section",p.Section,editable);
             Field(section13670,"AdmissionType",p.AdmissionType,editable);
             Field(section13670,"StudyShift",p.StudyShift,editable);

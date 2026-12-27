@@ -30,7 +30,7 @@ public partial class WorkspacePage : ContentPage
         AppShellViewModel viewModel,
         IDashboardApi dashboardApi, UniCore.App.Services.Students.IStudentApi studentApi, UniCore.App.Services.Students.IStudentPhotoApi photoApi, UniCore.App.Services.Academic.AcademicApi academicApi, UniCore.App.Services.Teachers.TeacherApi teacherApi, UniCore.App.Services.Attendance.AttendanceApi attendanceApi, UniCore.App.Views.Examinations.GradingApi gradingApi)
     {
-        InitializeComponent(); _studentsView = new UniCore.App.Views.Students.StudentsView(studentApi, photoApi);
+        InitializeComponent(); _studentsView = new UniCore.App.Views.Students.StudentsView(studentApi, photoApi, academicApi);
         _academicView = new UniCore.App.Views.Academic.AcademicView(academicApi);
         _teachersView = new UniCore.App.Views.Teachers.TeachersView(teacherApi, academicApi);
         _attendanceView = new UniCore.App.Views.Attendance.AttendanceView(attendanceApi);

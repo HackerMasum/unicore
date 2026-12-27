@@ -1,9 +1,11 @@
+using UniCore.Application.Academic;
 using UniCore.Domain.Students;
 
 namespace UniCore.Application.Students;
 
 public sealed class StudentService(
-    IStudentRepository studentRepository) : IStudentService
+    IStudentRepository studentRepository,
+    IAcademicService academicService) : IStudentService
 {
     public async Task<IReadOnlyList<StudentResponse>> GetAllAsync(
         CancellationToken cancellationToken = default)
@@ -43,7 +45,11 @@ public sealed class StudentService(
         }
 
         if (request.Profile is not null)
+        {
             student.UpdateProfile(request.Profile);
+            await StudentAcademicPathValidator.ValidateAsync(academicService,
+                student.GetProfile(), null, cancellationToken);
+        }
 
         await studentRepository.AddAsync(student, cancellationToken);
 
@@ -80,6 +86,8 @@ public sealed class StudentService(
         {
             // Validate before modifying the tracked entity.
             validated.UpdateProfile(request.Profile);
+            await StudentAcademicPathValidator.ValidateAsync(academicService,
+                validated.GetProfile(), student.GetProfile(), cancellationToken);
         }
 
         student.Update(

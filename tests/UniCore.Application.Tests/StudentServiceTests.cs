@@ -1,4 +1,6 @@
-﻿using UniCore.Application.Students;
+﻿using UniCore.Application.Academic;
+using UniCore.Domain.Academic;
+using UniCore.Application.Students;
 using UniCore.Domain.Students;
 
 namespace UniCore.Application.Tests;
@@ -9,7 +11,7 @@ public sealed class StudentServiceTests
     public async Task CreateAsync_WithValidRequest_CreatesStudent()
     {
         var repository = new FakeStudentRepository();
-        var service = new StudentService(repository);
+        var service = CreateService(repository);
 
         var result = await service.CreateAsync(
             new CreateStudentRequest("CSE-001", "Masum", "Talukdar"));
@@ -29,7 +31,7 @@ public sealed class StudentServiceTests
             "CSE-001", "Existing", "Student");
 
         var repository = new FakeStudentRepository([existingStudent]);
-        var service = new StudentService(repository);
+        var service = CreateService(repository);
 
         await Assert.ThrowsAsync<StudentNumberAlreadyExistsException>(
             () => service.CreateAsync(
@@ -43,7 +45,7 @@ public sealed class StudentServiceTests
     public async Task CreateAsync_WithBlankStudentNumber_ThrowsException()
     {
         var repository = new FakeStudentRepository();
-        var service = new StudentService(repository);
+        var service = CreateService(repository);
 
         await Assert.ThrowsAsync<ArgumentException>(
             () => service.CreateAsync(
@@ -56,7 +58,7 @@ public sealed class StudentServiceTests
     public async Task CreateAsync_WithInvalidFirstName_ThrowsException()
     {
         var repository = new FakeStudentRepository();
-        var service = new StudentService(repository);
+        var service = CreateService(repository);
 
         await Assert.ThrowsAsync<ArgumentException>(
             () => service.CreateAsync(
@@ -69,7 +71,7 @@ public sealed class StudentServiceTests
     public async Task CreateAsync_WithNullRequest_ThrowsException()
     {
         var repository = new FakeStudentRepository();
-        var service = new StudentService(repository);
+        var service = CreateService(repository);
 
         await Assert.ThrowsAsync<ArgumentNullException>(
             () => service.CreateAsync(null!));
@@ -87,7 +89,7 @@ public sealed class StudentServiceTests
         };
 
         var repository = new FakeStudentRepository(students);
-        var service = new StudentService(repository);
+        var service = CreateService(repository);
 
         var result = await service.GetAllAsync();
 
@@ -103,7 +105,7 @@ public sealed class StudentServiceTests
             "CSE-001", "Masum", "Talukdar");
 
         var repository = new FakeStudentRepository([student]);
-        var service = new StudentService(repository);
+        var service = CreateService(repository);
 
         var result = await service.GetByIdAsync(student.Id);
 
@@ -117,7 +119,7 @@ public sealed class StudentServiceTests
     public async Task GetByIdAsync_WhenStudentDoesNotExist_ReturnsNull()
     {
         var repository = new FakeStudentRepository();
-        var service = new StudentService(repository);
+        var service = CreateService(repository);
 
         var result = await service.GetByIdAsync(Guid.NewGuid());
 
@@ -130,7 +132,7 @@ public sealed class StudentServiceTests
         var student = Student.Create("CSE-001", "Old", "Name");
         var id = student.Id;
         var repository = new FakeStudentRepository([student]);
-        var service = new StudentService(repository);
+        var service = CreateService(repository);
 
         var result = await service.UpdateAsync(
             id, new UpdateStudentRequest("CSE-002", "New", "Name"));
@@ -145,7 +147,7 @@ public sealed class StudentServiceTests
     public async Task UpdateAsync_WithSameNumber_Succeeds()
     {
         var student = Student.Create("CSE-001", "Old", "Name");
-        var service = new StudentService(
+        var service = CreateService(
             new FakeStudentRepository([student]));
 
         var result = await service.UpdateAsync(
@@ -162,7 +164,7 @@ public sealed class StudentServiceTests
         var first = Student.Create("CSE-001", "First", "Student");
         var second = Student.Create("CSE-002", "Second", "Student");
 
-        var service = new StudentService(
+        var service = CreateService(
             new FakeStudentRepository([first, second]));
 
         await Assert.ThrowsAsync<StudentNumberAlreadyExistsException>(
@@ -176,7 +178,7 @@ public sealed class StudentServiceTests
     [Fact]
     public async Task UpdateAsync_WhenMissing_ReturnsNull()
     {
-        var service = new StudentService(new FakeStudentRepository());
+        var service = CreateService(new FakeStudentRepository());
 
         var result = await service.UpdateAsync(
             Guid.NewGuid(),
@@ -189,7 +191,7 @@ public sealed class StudentServiceTests
     public async Task UpdateAsync_WithInvalidValues_Throws()
     {
         var student = Student.Create("CSE-001", "First", "Last");
-        var service = new StudentService(
+        var service = CreateService(
             new FakeStudentRepository([student]));
 
         await Assert.ThrowsAsync<ArgumentException>(
@@ -206,7 +208,7 @@ public sealed class StudentServiceTests
     {
         var student = Student.Create("CSE-001", "First", "Last");
         var repository = new FakeStudentRepository([student]);
-        var service = new StudentService(repository);
+        var service = CreateService(repository);
 
         Assert.True(await service.DeleteAsync(student.Id));
         Assert.Null(await service.GetByIdAsync(student.Id));
@@ -215,7 +217,7 @@ public sealed class StudentServiceTests
     [Fact]
     public async Task DeleteAsync_WhenMissing_ReturnsFalse()
     {
-        var service = new StudentService(new FakeStudentRepository());
+        var service = CreateService(new FakeStudentRepository());
 
         Assert.False(await service.DeleteAsync(Guid.NewGuid()));
     }
@@ -224,12 +226,161 @@ public sealed class StudentServiceTests
     public async Task CreateAsync_WithNormalizedDuplicate_Throws()
     {
         var student = Student.Create("CSE 001", "First", "Last");
-        var service = new StudentService(
+        var service = CreateService(
             new FakeStudentRepository([student]));
 
         await Assert.ThrowsAsync<StudentNumberAlreadyExistsException>(
             () => service.CreateAsync(
                 new CreateStudentRequest(" CSE   001 ", "New", "Name")));
+    }
+
+    private static StudentService CreateService(IStudentRepository repository)
+        => new(repository, new FakeAcademicService());
+
+    private static StudentProfile ValidAcademicProfile() => new()
+    {
+        Faculty = "ENG",
+        Department = "CSE",
+        Program = "BSC",
+        Semester = "1"
+    };
+
+    [Fact]
+    public async Task CreateAsync_WithValidAcademicPath_PersistsStudent()
+    {
+        var repository = new FakeStudentRepository();
+        var service = CreateService(repository);
+        var result = await service.CreateAsync(new CreateStudentRequest(
+            "DEMO-001", "Demo", "Student", ValidAcademicProfile()));
+        Assert.Equal("CSE", result.Profile!.Department);
+        Assert.Equal(1, repository.AddCount);
+    }
+
+    [Fact]
+    public async Task CreateAsync_WithCatalogNamesAndOrdinalSemester_Succeeds()
+    {
+        var repository = new FakeStudentRepository();
+        var service = CreateService(repository);
+        var profile = new StudentProfile
+        {
+            Faculty = "Engineering", Department = "Computer Science",
+            Program = "Bachelor of Science", Semester = "1st"
+        };
+        await service.CreateAsync(new CreateStudentRequest("DEMO-002", "Demo", "Student", profile));
+        Assert.Equal(1, repository.AddCount);
+    }
+
+    [Theory]
+    [InlineData("MISSING", "CSE", "BSC", "1", "Faculty")]
+    [InlineData("ENG", "EEE", "BSC", "1", "Department")]
+    [InlineData("ENG", "CSE", "OTHER", "1", "Program")]
+    [InlineData("ENG", "CSE", "ARCHIVED", "1", "Program")]
+    [InlineData("ENG", "CSE", "BSC", "2", "Semester")]
+    [InlineData("ENG", "CSE", "BSC", "1junk", "Semester")]
+    [InlineData("ENG", null, "BSC", "1", "Department")]
+    public async Task CreateAsync_WithInvalidAcademicPath_RejectsBeforeSave(
+        string? faculty, string? department, string? program, string? semester, string parameter)
+    {
+        var repository = new FakeStudentRepository();
+        var service = CreateService(repository);
+        var profile = new StudentProfile
+        {
+            Faculty = faculty, Department = department, Program = program, Semester = semester
+        };
+        var error = await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.CreateAsync(new CreateStudentRequest("DEMO-003", "Demo", "Student", profile)));
+        Assert.Equal(parameter, error.ParamName);
+        Assert.Equal(0, repository.AddCount);
+    }
+
+    [Fact]
+    public async Task CreateAsync_WithUnassignedAcademicPath_AllowsProfile()
+    {
+        var repository = new FakeStudentRepository();
+        await CreateService(repository).CreateAsync(new CreateStudentRequest(
+            "DEMO-004", "Demo", "Student", new StudentProfile()));
+        Assert.Equal(1, repository.AddCount);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_WithUnchangedLegacyAcademicPath_AllowsOtherEdits()
+    {
+        var student = Student.Create("DEMO-005", "Old", "Name");
+        student.UpdateProfile(new StudentProfile { Department = "Old department" });
+        var service = CreateService(new FakeStudentRepository([student]));
+        var result = await service.UpdateAsync(student.Id, new UpdateStudentRequest(
+            student.StudentNumber, "New", "Name", student.GetProfile()));
+        Assert.Equal("New", result!.FirstName);
+        Assert.Equal("Old department", result.Profile!.Department);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_WithInvalidChangedAcademicPath_DoesNotMutateStudent()
+    {
+        var student = Student.Create("DEMO-006", "Old", "Name");
+        student.UpdateProfile(ValidAcademicProfile());
+        var service = CreateService(new FakeStudentRepository([student]));
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.UpdateAsync(student.Id, new UpdateStudentRequest(
+                "DEMO-007", "New", "Name", ValidAcademicProfile() with { Program = "OTHER" })));
+        Assert.Equal("Old", student.FirstName);
+        Assert.Equal("DEMO-006", student.StudentNumber);
+        Assert.Equal("BSC", student.GetProfile().Program);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_WithCorrectedLegacyPath_PersistsAcademicPath()
+    {
+        var student = Student.Create("DEMO-008", "Old", "Name");
+        student.UpdateProfile(new StudentProfile { Department = "Old department" });
+        var service = CreateService(new FakeStudentRepository([student]));
+        var result = await service.UpdateAsync(student.Id, new UpdateStudentRequest(
+            student.StudentNumber, "New", "Name", ValidAcademicProfile()));
+        Assert.Equal("BSC", result!.Profile!.Program);
+    }
+
+    private sealed class FakeAcademicService : IAcademicService
+    {
+        private readonly Dictionary<string, IReadOnlyList<AcademicResponse>> _records;
+
+        public FakeAcademicService()
+        {
+            var engineering = Guid.NewGuid();
+            var science = Guid.NewGuid();
+            var cse = Guid.NewGuid();
+            var eee = Guid.NewGuid();
+            var bsc = Guid.NewGuid();
+            var other = Guid.NewGuid();
+            _records = new()
+            {
+                ["faculties"] = [
+                    new(engineering, new("ENG", "Engineering")),
+                    new(science, new("SCI", "Science"))
+                ],
+                ["departments"] = [
+                    new(cse, new("CSE", "Computer Science", ParentId: engineering)),
+                    new(eee, new("EEE", "Electrical Engineering", ParentId: science))
+                ],
+                ["programs"] = [
+                    new(bsc, new("BSC", "Bachelor of Science", ParentId: cse)),
+                    new(other, new("OTHER", "Other program", ParentId: eee)),
+                    new(Guid.NewGuid(), new("ARCHIVED", "Archived program", ParentId: cse, IsActive: false))
+                ],
+                ["semesters"] = [
+                    new(Guid.NewGuid(), new("S1", "Semester One", ParentId: bsc, SemesterNumber: 1)),
+                    new(Guid.NewGuid(), new("S2", "Semester Two", ParentId: other, SemesterNumber: 2))
+                ]
+            };
+        }
+
+        public Task<IReadOnlyList<AcademicResponse>> GetAllAsync(string kind, CancellationToken ct)
+            => Task.FromResult(_records[kind]);
+
+        public Task<AcademicResponse> CreateAsync(string kind, AcademicData data, CancellationToken ct)
+            => throw new NotSupportedException();
+
+        public Task<AcademicResponse> UpdateAsync(string kind, Guid id, AcademicData data, CancellationToken ct)
+            => throw new NotSupportedException();
     }
 
     private sealed class FakeStudentRepository(
