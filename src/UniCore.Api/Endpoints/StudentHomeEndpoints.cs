@@ -1,3 +1,5 @@
+using System.Text.Json;
+using UniCore.Domain.Examinations;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using UniCore.Application.Students;
@@ -53,9 +55,41 @@ public static class StudentHomeEndpoints
                            select new { session.CourseId, course.Code, course.Name, mark.Status }).ToListAsync(ct);
         var attendance = marks.GroupBy(m => new { m.CourseId, m.Code, m.Name }).OrderBy(g => g.Key.Code)
             .Select(g => new { g.Key.Code, g.Key.Name, Counts = StudentHomeRules.Summarize(g.Select(m => m.Status)) }).ToArray();
-        return Results.Ok(new { student.StudentNumber, student.Name, student.Faculty, student.Department,
+        var preview = await GetPreview(db, student.Id, term, ct);
+        return Results.Ok(new { Progress = preview, student.StudentNumber, student.Name, student.Faculty, student.Department,
             student.Program, student.Semester, student.Batch, student.Section, student.AcademicSession,
             TermMatched = term.HasValue, Courses = courses, Attendance = attendance,
             Overall = StudentHomeRules.Summarize(marks.Select(m => m.Status)) });
+    }
+
+    private static async Task<StudentGpaPreview?> GetPreview(UniCoreDbContext db, Guid studentId, Guid? termId, CancellationToken ct)
+    {
+        if (termId is not Guid currentId) return null;
+        var current = await db.Set<Semester>().AsNoTracking().SingleAsync(s => s.Id == currentId, ct);
+        var required = await (from course in db.Set<Course>().AsNoTracking()
+                              join sem in db.Set<Semester>() on course.ParentId equals sem.Id
+                              where sem.ParentId == current.ParentId && sem.IsActive && course.IsActive &&
+                                  course.Credits > 0 && sem.SemesterNumber <= current.SemesterNumber
+                              select new CreditRequirement(course.Id, sem.SemesterNumber, course.Credits)).ToArrayAsync(ct);
+        var ids = required.Select(c => c.CourseId).ToArray();
+        var filter = JsonSerializer.Serialize(new { Rows = new[] { new { StudentId = studentId } } });
+        var records = from result in db.Set<PublishedResult>().AsNoTracking()
+                      join exam in db.Set<Examination>() on result.ExaminationId equals exam.Id
+                      where exam.IsPublished && ids.Contains(exam.CourseId) &&
+                          EF.Functions.JsonContains(result.SnapshotJson, filter)
+                      select new { exam.CourseId, result.SnapshotJson };
+        var points = new List<PublishedPoint>();
+        await foreach (var item in records.AsAsyncEnumerable().WithCancellation(ct))
+        {
+            using var doc = JsonDocument.Parse(item.SnapshotJson);
+            var root = doc.RootElement;
+            if (root.GetProperty("CourseId").GetGuid() != item.CourseId) return null;
+            var own = root.GetProperty("Rows").EnumerateArray()
+                .Where(r => r.GetProperty("StudentId").GetGuid() == studentId).Take(2).ToArray();
+            if (own.Length != 1) return null;
+            points.Add(new(item.CourseId, own[0].GetProperty("GradePoint").GetDecimal(),
+                own[0].GetProperty("IsPassing").GetBoolean(), root.GetProperty("MaximumGpa").GetDecimal()));
+        }
+        return StudentGpaPreview.Build(current.SemesterNumber, required, points);
     }
 }

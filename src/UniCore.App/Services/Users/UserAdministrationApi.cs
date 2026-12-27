@@ -34,9 +34,12 @@ public sealed class TeacherExamStudent
 public sealed record StudentCourseCard(string Code, string Name, decimal Credits);
 public sealed record StudentCounts(int Present, int Absent, int Late, int Excused, decimal? Percentage);
 public sealed record StudentCourseAttendance(string Code, string Name, StudentCounts Counts);
+public sealed record StudentAverage(decimal Attempted, decimal Earned, decimal Average, decimal Scale);
+public sealed record StudentTermAverage(int Semester, int Required, int Available, string State, StudentAverage? Gpa);
+public sealed record StudentProgress(int Through, StudentAverage? Cumulative, List<StudentTermAverage> Terms);
 public sealed record StudentHomeData(string StudentNumber, string Name, string? Faculty, string? Department,
     string? Program, string? Semester, string? Batch, string? Section, string? AcademicSession, bool TermMatched,
-    List<StudentCourseCard> Courses, List<StudentCourseAttendance> Attendance, StudentCounts Overall);
+    List<StudentCourseCard> Courses, List<StudentCourseAttendance> Attendance, StudentCounts Overall, StudentProgress? Progress);
 public sealed record StudentGradeItem(string Code, string Title, DateOnly ExamDate, decimal Marks,
     decimal MaximumMarks, decimal Percentage, string LetterGrade, decimal GradePoint);
 public sealed record StudentPublishedData(string StudentNumber, List<StudentGradeItem> Results);

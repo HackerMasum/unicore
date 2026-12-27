@@ -9,7 +9,7 @@ public sealed class StudentHomeView : ContentView
     private readonly VerticalStackLayout _panel = new() { Spacing = 8 };
     private static Button RefreshButton() => new() { Text = "Refresh", CornerRadius = 8, TextColor = Colors.White,
         BackgroundColor = Color.FromArgb("#2563EB"), HorizontalOptions = LayoutOptions.End };
-    private readonly string[] _sections = ["Profile", "Courses", "Attendance", "Results"];
+    private readonly string[] _sections = ["Profile", "Courses", "Attendance", "Results", "GPA"];
     private readonly List<Button> _tabs = [];
     private StudentHomeData? _home;
     private StudentPublishedData? _published;
@@ -146,6 +146,30 @@ public sealed class StudentHomeView : ContentView
                     var c = item.Counts;
                     Row($"{item.Code}   {item.Name}   |   {Percent(c)}",
                         $"Present {c.Present}     Absent {c.Absent}     Late {c.Late}     Excused {c.Excused}");
+                }
+                break;
+            case 4:
+                _panel.Children.Add(Caption("GPA preview", 18, true));
+                _panel.Children.Add(Caption("Based on the current catalog and one published result per credit course. This estimate may include a non-final exam.", 13));
+                if (data.Progress is not { } progress)
+                {
+                    _panel.Children.Add(Caption("Preview unavailable. Ask the registrar to check your academic records.", 14));
+                    break;
+                }
+                if (progress.Cumulative is { } total)
+                    Row($"CGPA through semester {progress.Through}   |   {total.Average:0.00} / {total.Scale:0.##}",
+                        $"Credits earned: {total.Earned:0.##} of {total.Attempted:0.##} attempted");
+                else
+                    Row("CGPA pending", "Requires complete results from semester 1 onward on the same grading scale.");
+                foreach (var term in progress.Terms.OrderByDescending(t => t.Semester))
+                {
+                    var heading = $"Semester {term.Semester}";
+                    if (term.Gpa is { } gpa)
+                        Row($"{heading}   |   GPA {gpa.Average:0.00} / {gpa.Scale:0.##}",
+                            $"Earned {gpa.Earned:0.##} of {gpa.Attempted:0.##} credits" +
+                            (term.State == "Complete" ? "" : $"   |   {term.State}"));
+                    else
+                        Row($"{heading}   |   {term.State}", $"{term.Available} of {term.Required} credit courses with one published result");
                 }
                 break;
             case 3:
