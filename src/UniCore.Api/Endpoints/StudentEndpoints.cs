@@ -106,12 +106,15 @@ public static class StudentEndpoints
             IStudentService service,
             CancellationToken cancellationToken) =>
         {
-            var deleted = await service.DeleteAsync(
-                id, cancellationToken);
-
-            return deleted
-                ? Results.NoContent()
-                : Results.NotFound();
+            try
+            {
+                var deleted = await service.DeleteAsync(id, cancellationToken);
+                return deleted ? Results.NoContent() : Results.NotFound();
+            }
+            catch (StudentHasAttendanceException ex)
+            {
+                return Results.Conflict(new { error = ex.Message });
+            }
         })
         .WithName("DeleteStudent");
 

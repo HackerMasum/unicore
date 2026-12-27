@@ -1,4 +1,4 @@
-﻿using Npgsql;
+using Npgsql;
 using Microsoft.EntityFrameworkCore;
 using UniCore.Application.Students;
 using UniCore.Domain.Students;
@@ -86,7 +86,17 @@ public sealed class StudentRepository(
         Student student,
         CancellationToken cancellationToken = default)
     {
+        if (await dbContext.Set<UniCore.Domain.Attendance.AttendanceMark>()
+            .AnyAsync(x => x.StudentId == student.Id, cancellationToken))
+            throw new StudentHasAttendanceException();
+
         dbContext.Students.Remove(student);
-        await dbContext.SaveChangesAsync(cancellationToken);
+        try { await dbContext.SaveChangesAsync(cancellationToken); }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException pg &&
+            pg.SqlState == PostgresErrorCodes.ForeignKeyViolation &&
+            pg.ConstraintName == "FK_attendance_marks_students_student_id")
+        {
+            throw new StudentHasAttendanceException();
+        }
     }
 }

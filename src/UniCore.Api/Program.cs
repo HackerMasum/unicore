@@ -69,5 +69,12 @@ app.MapStudentEndpoints();
 app.MapDashboardEndpoints();
 app.MapAcademicEndpoints();
 app.MapTeacherEndpoints();
+app.MapAttendanceEndpoints();
+app.MapExaminationEndpoints();
+app.MapGradingEndpoints();
+app.MapResultPreviewEndpoints();
+app.MapResultPublicationEndpoints();
+app.MapGpaEndpoints();
+app.MapStudentResultEndpoints();
 
 app.Run();

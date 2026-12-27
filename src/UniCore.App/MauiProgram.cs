@@ -80,6 +80,8 @@ public static class MauiProgram
         builder.Services.AddSingleton<IStudentPhotoApi, StudentPhotoApi>();
         builder.Services.AddSingleton<UniCore.App.Services.Academic.AcademicApi>();
         builder.Services.AddSingleton<UniCore.App.Services.Teachers.TeacherApi>();
+        builder.Services.AddSingleton<UniCore.App.Services.Attendance.AttendanceApi>();
+        builder.Services.AddSingleton<UniCore.App.Views.Examinations.GradingApi>();
 
         builder.Services.AddTransient<LoginViewModel>();
         builder.Services.AddTransient<LoginPage>();

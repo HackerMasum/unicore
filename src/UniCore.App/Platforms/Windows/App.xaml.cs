@@ -35,10 +35,64 @@ public partial class App : MauiWinUIApplication
 	/// </summary>
 	public App()
 	{
-        EnsureSingleInstance();
+        System.AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+{
+    WriteStartupLog(e.ExceptionObject?.ToString() ?? "Unknown exception");
+};
+
+this.UnhandledException += (_, e) =>
+{
+    WriteStartupLog(e.Exception?.ToString() ?? e.Message);
+};
+
+EnsureSingleInstance();
 		this.InitializeComponent();
 	}
 
-	protected override MauiApp CreateMauiApp() => MauiProgram.CreateMauiApp();
+	private static void WriteStartupLog(string message)
+{
+    try
+    {
+        var folder = System.IO.Path.Combine(
+            System.Environment.GetFolderPath(
+                System.Environment.SpecialFolder.LocalApplicationData),
+            "UniCore", "Diagnostics");
+
+        System.IO.Directory.CreateDirectory(folder);
+
+        System.IO.File.AppendAllText(
+            System.IO.Path.Combine(folder, "startup.log"),
+            System.DateTime.Now.ToString("O") +
+            System.Environment.NewLine +
+            message +
+            System.Environment.NewLine);
+    }
+    catch { }
+}
+
+protected override MauiApp CreateMauiApp()
+{
+    try
+    {
+        WriteStartupLog("Creating MauiApp");
+        if (System.Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT") is not null &&
+    System.Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") is not null)
+{
+    System.Environment.SetEnvironmentVariable(
+        "ASPNETCORE_ENVIRONMENT",
+        null,
+        System.EnvironmentVariableTarget.Process);
+}
+
+var app = MauiProgram.CreateMauiApp();
+        WriteStartupLog("MauiApp created successfully");
+        return app;
+    }
+    catch (System.Exception ex)
+    {
+        WriteStartupLog(ex.ToString());
+        throw;
+    }
+}
 }
 

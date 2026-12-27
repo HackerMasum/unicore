@@ -46,7 +46,7 @@ public sealed class NavigationService : INavigationService
                 "Management",
                 "Manage student attendance records.",
                 "AT",
-                false),
+                true),
 
             new NavigationModule(
                 ModuleKey.Examinations,
@@ -54,7 +54,7 @@ public sealed class NavigationService : INavigationService
                 "Management",
                 "Manage examinations and academic results.",
                 "EX",
-                false),
+                true),
 
             new NavigationModule(
                 ModuleKey.Accounts,

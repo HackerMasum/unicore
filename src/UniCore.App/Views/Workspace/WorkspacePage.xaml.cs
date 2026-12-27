@@ -15,6 +15,8 @@ public partial class WorkspacePage : ContentPage
     private readonly DashboardView _dashboardView;
     private readonly UniCore.App.Views.Academic.AcademicView _academicView;
     private readonly UniCore.App.Views.Teachers.TeachersView _teachersView;
+    private readonly UniCore.App.Views.Attendance.AttendanceView _attendanceView;
+    private readonly UniCore.App.Views.Examinations.GradingEditor _gradingEditor;
 
     private readonly Dictionary<ModuleKey, Button> _navigationButtons =
         new();
@@ -26,11 +28,13 @@ public partial class WorkspacePage : ContentPage
 
     public WorkspacePage(
         AppShellViewModel viewModel,
-        IDashboardApi dashboardApi, UniCore.App.Services.Students.IStudentApi studentApi, UniCore.App.Services.Students.IStudentPhotoApi photoApi, UniCore.App.Services.Academic.AcademicApi academicApi, UniCore.App.Services.Teachers.TeacherApi teacherApi)
+        IDashboardApi dashboardApi, UniCore.App.Services.Students.IStudentApi studentApi, UniCore.App.Services.Students.IStudentPhotoApi photoApi, UniCore.App.Services.Academic.AcademicApi academicApi, UniCore.App.Services.Teachers.TeacherApi teacherApi, UniCore.App.Services.Attendance.AttendanceApi attendanceApi, UniCore.App.Views.Examinations.GradingApi gradingApi)
     {
         InitializeComponent(); _studentsView = new UniCore.App.Views.Students.StudentsView(studentApi, photoApi);
         _academicView = new UniCore.App.Views.Academic.AcademicView(academicApi);
         _teachersView = new UniCore.App.Views.Teachers.TeachersView(teacherApi, academicApi);
+        _attendanceView = new UniCore.App.Views.Attendance.AttendanceView(attendanceApi);
+        _gradingEditor = new UniCore.App.Views.Examinations.GradingEditor(gradingApi);
 
         _viewModel = viewModel;
         BindingContext = viewModel;
@@ -245,6 +249,14 @@ public partial class WorkspacePage : ContentPage
     private void RenderModule()
     {
         var module = _viewModel.SelectedModule; if (module.Key == ModuleKey.Students) { ModuleHost.Content = _studentsView; _ = _studentsView.RefreshAsync(); return; }
+
+        if (module.Key == ModuleKey.Examinations) { ModuleHost.Content = new UniCore.App.Views.Examinations.ExaminationWorkspace(_gradingEditor); return; }
+        if (module.Key == ModuleKey.Attendance)
+        {
+            ModuleHost.Content = _attendanceView;
+            _ = _attendanceView.RefreshAsync();
+            return;
+        }
 
         if (module.Key == ModuleKey.Teachers)
         {
