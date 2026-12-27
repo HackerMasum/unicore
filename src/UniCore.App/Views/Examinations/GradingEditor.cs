@@ -43,9 +43,14 @@ public sealed class GradingEditor : ContentView
     private void Clear(){entries.Clear();rules.Children.Clear();}
     private void Template(){previous=null;name.Text="Standard 4.00 grading scale";scale.Text="4";Clear();foreach(var r in new GradeRule[]{new(80,100,"A+",4,true),new(75,79.99m,"A",3.75m,true),new(70,74.99m,"A-",3.5m,true),new(65,69.99m,"B+",3.25m,true),new(60,64.99m,"B",3,true),new(55,59.99m,"B-",2.75m,true),new(50,54.99m,"C+",2.5m,true),new(45,49.99m,"C",2.25m,true),new(40,44.99m,"D",2,true),new(0,39.99m,"F",0,false)})Add(r);}
     private void Load(GradePolicy p){previous=p.Id;name.Text=p.Name;scale.Text=p.MaximumGpa.ToString(CultureInfo.InvariantCulture);Clear();foreach(var r in p.Rules.OrderByDescending(x=>x.LowerLimit))Add(r);}
-    private static decimal Parse(Entry e)=>decimal.Parse(e.Text??"",CultureInfo.InvariantCulture);
+    private static decimal Parse(Entry e)=>ExamNumber.Read(e.Text);
     private List<GradeRule> Read()=>entries.Select(x=>new GradeRule(Parse(x.Low),Parse(x.High),x.Grade.Text??"",Parse(x.Point),x.Pass.IsChecked)).ToList();
     private void Preview(){try{var m=decimal.Round(Parse(marks),2,MidpointRounding.AwayFromZero);if(m<0||m>100)throw new ArgumentException("Percentage must be 0–100.");var r=Read().Single(x=>m>=x.LowerLimit&&m<=x.UpperLimit);status.Text=$"Preview: {r.LetterGrade} | {r.GradePoint:F2} | {(r.IsPassing?"Pass":"Fail")}";}catch(Exception ex){status.Text=ex.Message;}}
-    public async Task RefreshAsync(){if(busy)return;busy=true;save.IsEnabled=false;try{policies=await api.ListAsync();history.ItemsSource=policies.Select(p=>$"{p.Name} · {p.CreatedUtc.ToLocalTime():g}").ToList();if(policies.Count>0){history.SelectedIndex=0;Load(policies[0]);}status.Text=policies.Count==0?"No saved policies. Save the editable template to create one.":"Select a version to edit.";}catch(Exception ex){status.Text=ex.Message;}finally{busy=false;save.IsEnabled=true;}}
-    private async Task SaveAsync(){if(busy)return;busy=true;save.IsEnabled=false;try{var p=await api.SaveAsync(name.Text??"",Parse(scale),previous,Read());Load(p);status.Text="Policy version saved successfully.";}catch(Exception ex){status.Text=ex.Message;}finally{busy=false;save.IsEnabled=true;}}
+    public async Task RefreshAsync(){if(busy)return;busy=true;save.IsEnabled=false;try{policies=await api.ListAsync();history.ItemsSource=policies.Select(p=>$"{p.Name} · {p.CreatedUtc.ToLocalTime():g} | {p.Id.ToString("N")[..8]}").ToList();if(policies.Count>0){history.SelectedIndex=0;Load(policies[0]);}status.Text=policies.Count==0?"No saved policies. Save the editable template to create one.":"Select a version to edit.";}catch(Exception ex){status.Text=ex.Message;}finally{busy=false;save.IsEnabled=true;}}
+    private async Task SaveAsync(){if(busy)return;busy=true;save.IsEnabled=false;try{var p=await api.SaveAsync(name.Text??"",Parse(scale),previous,Read());
+        policies.Insert(0,p);
+        history.ItemsSource=policies.Select(item=>$"{item.Name} | {item.CreatedUtc.ToLocalTime():g} | {item.Id.ToString("N")[..8]}").ToList();
+        history.SelectedIndex=0;
+        Load(p);
+        status.Text="Policy version saved successfully.";}catch(Exception ex){status.Text=ex.Message;}finally{busy=false;save.IsEnabled=true;}}
 }

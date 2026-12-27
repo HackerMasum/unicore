@@ -6,7 +6,16 @@ using UniCore.App.Models.Attendance;
 namespace UniCore.App.Views.Examinations;
 public sealed class ExaminationWorkspace : ContentView
 {
-    public sealed record Exam(Guid Id,Guid CourseId,string Title,string Batch,DateOnly ExamDate,decimal MaximumMarks,bool IsPublished,int Revision);
+    public sealed record Exam(Guid Id,Guid CourseId,string Title,string Batch,DateOnly ExamDate,decimal MaximumMarks,bool IsPublished,int Revision)
+    {
+        public string? CourseCode { get; init; }
+    }
+
+    private static string DescribeExam(Exam e)
+    {
+        var code = string.IsNullOrWhiteSpace(e.CourseCode) ? e.CourseId.ToString("N")[..8] : e.CourseCode;
+        return $"{code} | {e.Batch} | {e.ExamDate:yyyy-MM-dd} | {e.Title} | {(e.IsPublished ? "Published" : "Draft")} | {e.Id.ToString("N")[..8]}";
+    }
     public sealed record Mark(Guid StudentId,decimal Marks);
     public sealed record Detail(Exam Exam,List<Mark> Marks);
     public sealed record Saved(int Revision);
@@ -101,8 +110,8 @@ public sealed class ExaminationWorkspace : ContentView
         var policies=await Client.GetAsync<List<GradePolicy>>("api/grading-policies/");
         Reset();
         body.Children.Add(new Label{Text="Result publication",FontSize=24,FontAttributes=FontAttributes.Bold});
-        body.Children.Add(new Label{Text="Review complete marks before publishing. Published results cannot be edited here."});
-        var exam=new Picker{Title="Select examination",ItemsSource=exams.Select(e=>$"{e.Title} | {e.Batch} | {(e.IsPublished?"Published":"Draft")}").ToList()};
+        body.Children.Add(new Label{Text="Review the course, batch, date and policy. Publication locks the marks."});
+        var exam=new Picker{Title="Select examination",ItemsSource=exams.Select(e=>DescribeExam(e)).ToList()};
         var policy=new Picker{Title="Select grading policy version",ItemsSource=policies.Select(p=>$"{p.Name} | {p.CreatedUtc.ToLocalTime():g} | {p.Id.ToString()[..8]}").ToList()};
         body.Children.Add(exam);body.Children.Add(policy);
         var output=new VerticalStackLayout{Spacing=8};
@@ -115,6 +124,7 @@ public sealed class ExaminationWorkspace : ContentView
             if(selected.IsPublished)throw new ArgumentException("Already published. Use View published result.");
             var result=await Client.GetAsync<ResultPreview>($"api/examinations/{selected.Id}/result-preview/{selectedPolicy.Id}");
             if(exam.SelectedIndex<0||policy.SelectedIndex<0||exams[exam.SelectedIndex].Id!=selected.Id||policies[policy.SelectedIndex].Id!=selectedPolicy.Id)return;
+            output.Children.Add(new Label { Text=DescribeExam(selected), FontAttributes=FontAttributes.Bold });
             output.Children.Add(new Label{Text=$"{result.Title} | {result.PolicyName} | Revision {result.Revision}",FontAttributes=FontAttributes.Bold});
             output.Children.Add(new Label{Text=$"Students: {result.Rows.Count} | Graded: {result.Rows.Count(r=>r.Marks.HasValue)} | Pass: {result.Rows.Count(r=>r.IsPassing==true)} | Fail: {result.Rows.Count(r=>r.IsPassing==false)}"});
             foreach(var r in result.Rows)output.Children.Add(new Label{Text=$"{r.StudentNumber} | {r.FullName} | {r.Marks?.ToString()??"Not entered"} | {r.LetterGrade??"Ungraded"} | {r.GradePoint?.ToString("F2")??"-"}"});
@@ -124,7 +134,7 @@ public sealed class ExaminationWorkspace : ContentView
             output.Children.Add(ButtonFor("Publish and lock results",async()=>{
                 if(exam.SelectedIndex<0||policy.SelectedIndex<0||exams[exam.SelectedIndex].Id!=selected.Id||policies[policy.SelectedIndex].Id!=selectedPolicy.Id)throw new ArgumentException("Selection changed. Review again.");
                 var page=Microsoft.Maui.Controls.Application.Current?.Windows.FirstOrDefault(w=>w.Page!=null)?.Page ?? throw new InvalidOperationException("No active page.");
-                if(!await page.DisplayAlertAsync("Confirm publication",$"Publish {result.Title} using {result.PolicyName}? Marks will be locked.","Publish","Cancel"))return;
+                if(!await page.DisplayAlertAsync("Confirm publication",$"{DescribeExam(selected)}\nExam ID {selected.Id}\nPolicy {result.PolicyName} ({selectedPolicy.Id.ToString("N")[..8]})\nStudents {result.Rows.Count} | Revision {result.Revision}\nPublish and lock these marks?","Publish","Cancel"))return;
                 await Client.PostAsync<PublicationReceipt>($"api/examinations/{selected.Id}/publish",new{policyId=selectedPolicy.Id,revision=result.Revision});
                 await PublicationAsync();status.Text="Results published and locked. Select the examination to view its snapshot.";
             }));
@@ -144,18 +154,27 @@ public sealed class ExaminationWorkspace : ContentView
         body.Children.Add(output);
     }
     private async Task ResultsAsync(){
-        var exams=await Client.GetAsync<List<Exam>>("api/examinations/");
+        var exams=(await Client.GetAsync<List<Exam>>("api/examinations/")).Where(e=>!e.IsPublished).ToList();
         var policies=await Client.GetAsync<List<GradePolicy>>("api/grading-policies/");
         Reset();
         body.Children.Add(new Label{Text="Result preview (unpublished)",FontSize=22});
-        var exam=new Picker{Title="Select examination",ItemsSource=exams.Select(e=>$"{e.Title} | {e.Batch} | {e.ExamDate:yyyy-MM-dd}").ToList()};
+        var exam=new Picker{Title="Select examination",ItemsSource=exams.Select(e=>DescribeExam(e)).ToList()};
         var policy=new Picker{Title="Select grading policy version",ItemsSource=policies.Select(p=>$"{p.Name} | {p.CreatedUtc.ToLocalTime():g} | {p.Id.ToString()[..8]}").ToList()};
         body.Children.Add(exam);body.Children.Add(policy);
         var output=new VerticalStackLayout{Spacing=8};
+        int version=0;
+        void InvalidatePreview() { version++; output.Children.Clear(); }
+        exam.SelectedIndexChanged+=(_,_)=>InvalidatePreview();
+        policy.SelectedIndexChanged+=(_,_)=>InvalidatePreview();
+        if(exams.Count==0)status.Text="No draft examinations. Use Publication to view locked results.";
         body.Children.Add(ButtonFor("Calculate result preview",async()=>{
             if(exam.SelectedIndex<0||policy.SelectedIndex<0)throw new ArgumentException("Select an examination and saved grading policy.");
             output.Children.Clear();
-            var result=await Client.GetAsync<ResultPreview>($"api/examinations/{exams[exam.SelectedIndex].Id}/result-preview/{policies[policy.SelectedIndex].Id}");
+            var requestedVersion=version;
+            var selected=exams[exam.SelectedIndex];
+            var result=await Client.GetAsync<ResultPreview>($"api/examinations/{selected.Id}/result-preview/{policies[policy.SelectedIndex].Id}");
+            if(version!=requestedVersion)return;
+            output.Children.Add(new Label { Text=DescribeExam(selected) });
             output.Children.Add(new Label{Text=$"{result.Title} | {result.PolicyName} | Revision {result.Revision}",FontAttributes=FontAttributes.Bold});
             output.Children.Add(new Label{Text=$"Graded: {result.Rows.Count(r=>r.Marks.HasValue)} / {result.Rows.Count} | Pass: {result.Rows.Count(r=>r.IsPassing==true)} | Fail: {result.Rows.Count(r=>r.IsPassing==false)}"});
             if(result.ExcludedSavedMarks>0)output.Children.Add(new Label{Text=$"Warning: {result.ExcludedSavedMarks} saved marks outside current verified roster are excluded from preview."});
@@ -164,7 +183,7 @@ public sealed class ExaminationWorkspace : ContentView
         body.Children.Add(output);
         if(policies.Count==0)status.Text="Save a grading policy first.";
     }
-    private async Task ListAsync(){var exams=await Client.GetAsync<List<Exam>>("api/examinations/");Reset();body.Children.Add(new Label{Text=$"{exams.Count} examinations",FontSize=20});foreach(var e in exams){body.Children.Add(ButtonFor($"{e.Title} | {e.Batch} | {e.ExamDate:yyyy-MM-dd} | {(e.IsPublished?"Published":"Draft")}",()=>MarksAsync(e.Id)));}}
-    private async Task CreateAsync(){var courses=await Attendance.GetOptionsAsync();Reset();var course=new Picker{Title="Select course",ItemsSource=courses.Select(c=>$"{c.Code} - {c.Name} | {c.Program} | Semester {c.SemesterNumber}").ToList()};var batch=new Picker{Title="Select verified batch"};var title=new Entry{Placeholder="Examination title"};var max=new Entry{Placeholder="Maximum marks",Text="100",Keyboard=Keyboard.Numeric};var date=new DatePicker{Date=DateTime.Today};var batches=new List<string>();Guid? loaded=null;body.Children.Add(course);body.Children.Add(ButtonFor("Load batches",async()=>{if(course.SelectedIndex<0)throw new ArgumentException("Select a course.");var id=courses[course.SelectedIndex].Id;var roster=await Attendance.GetRosterAsync(id);batches=roster.Students.Where(x=>!x.LegacyProgramLabel&&!string.IsNullOrWhiteSpace(x.Batch)).Select(x=>x.Batch!).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x=>x).ToList();batch.ItemsSource=batches;batch.SelectedIndex=-1;loaded=id;status.Text=$"{batches.Count} verified batches";}));body.Children.Add(batch);body.Children.Add(title);body.Children.Add(date);body.Children.Add(max);body.Children.Add(ButtonFor("Create examination",async()=>{if(course.SelectedIndex<0||loaded!=courses[course.SelectedIndex].Id||batch.SelectedIndex<0||date.Date is not DateTime d)throw new ArgumentException("Select course, load batches, select batch and date.");var e=await Client.PostAsync<Exam>("api/examinations/",new{courseId=loaded.Value,title=title.Text??"",batch=batches[batch.SelectedIndex],examDate=DateOnly.FromDateTime(d),maximumMarks=decimal.Parse(max.Text??"",CultureInfo.InvariantCulture)});await MarksAsync(e.Id);status.Text="Examination created.";}));}
-    private async Task MarksAsync(Guid id){var detail=await Client.GetAsync<Detail>($"api/examinations/{id}");var e=detail.Exam;var roster=await Attendance.GetRosterAsync(e.CourseId);var existing=detail.Marks.ToDictionary(x=>x.StudentId,x=>x.Marks);Reset();body.Children.Add(new Label{Text=$"{e.Title} | {e.Batch} | Maximum {e.MaximumMarks}",FontSize=20});var entries=new List<(Guid Id,Entry Field)>();foreach(var s in roster.Students.Where(x=>!x.LegacyProgramLabel&&string.Equals(x.Batch,e.Batch,StringComparison.OrdinalIgnoreCase)).OrderBy(x=>x.StudentNumber)){var row=new Grid{ColumnSpacing=12};row.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Star});row.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(130)});var field=new Entry{Placeholder="Not entered",Keyboard=Keyboard.Numeric,IsEnabled=!e.IsPublished,Text=existing.TryGetValue(s.Id,out var m)?m.ToString(CultureInfo.InvariantCulture):null};row.Add(new Label{Text=$"{s.StudentNumber} — {s.FullName}",VerticalOptions=LayoutOptions.Center},0);row.Add(field,1);body.Children.Add(row);entries.Add((s.Id,field));}if(existing.Keys.Except(entries.Select(x=>x.Id)).Any())body.Children.Add(new Label{Text="Some saved marks belong to students outside the current verified roster; they are preserved."});if(!e.IsPublished)body.Children.Add(ButtonFor("Save entered marks",async()=>{var marks=entries.Where(x=>!string.IsNullOrWhiteSpace(x.Field.Text)).Select(x=>new Mark(x.Id,decimal.Parse(x.Field.Text!,CultureInfo.InvariantCulture))).ToArray();if(marks.Length==0||marks.Any(x=>x.Marks<0||x.Marks>e.MaximumMarks||decimal.Round(x.Marks,2)!=x.Marks))throw new ArgumentException("Enter valid marks within the maximum, up to two decimals.");await Client.PutAsync<Saved>($"api/examinations/{id}/marks",new{revision=e.Revision,marks});await MarksAsync(id);status.Text="Marks saved. Blank fields do not delete existing marks.";}));}
+    private async Task ListAsync(){var exams=await Client.GetAsync<List<Exam>>("api/examinations/");Reset();body.Children.Add(new Label{Text=$"{exams.Count} examinations",FontSize=20});foreach(var e in exams){body.Children.Add(ButtonFor(DescribeExam(e),()=>MarksAsync(e.Id)));}}
+    private async Task CreateAsync(){var courses=await Attendance.GetOptionsAsync();Reset();var course=new Picker{Title="Select course",ItemsSource=courses.Select(c=>$"{c.Code} - {c.Name} | {c.Program} | Semester {c.SemesterNumber}").ToList()};var batch=new Picker{Title="Select verified batch"};var title=new Entry{Placeholder="Examination title"};var max=new Entry{Placeholder="Maximum marks",Text="100",Keyboard=Keyboard.Numeric};var date=new DatePicker{Date=DateTime.Today};var batches=new List<string>();Guid? loaded=null;body.Children.Add(course);body.Children.Add(ButtonFor("Load batches",async()=>{if(course.SelectedIndex<0)throw new ArgumentException("Select a course.");var id=courses[course.SelectedIndex].Id;var roster=await Attendance.GetRosterAsync(id);batches=roster.Students.Where(x=>!x.LegacyProgramLabel&&!string.IsNullOrWhiteSpace(x.Batch)).Select(x=>x.Batch!).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x=>x).ToList();batch.ItemsSource=batches;batch.SelectedIndex=-1;loaded=id;status.Text=$"{batches.Count} verified batches";}));body.Children.Add(batch);body.Children.Add(title);body.Children.Add(date);body.Children.Add(max);body.Children.Add(ButtonFor("Create examination",async()=>{if(course.SelectedIndex<0||loaded!=courses[course.SelectedIndex].Id||batch.SelectedIndex<0||date.Date is not DateTime d)throw new ArgumentException("Select course, load batches, select batch and date.");var e=await Client.PostAsync<Exam>("api/examinations/",new{courseId=loaded.Value,title=title.Text??"",batch=batches[batch.SelectedIndex],examDate=DateOnly.FromDateTime(d),maximumMarks=ExamNumber.Read(max.Text)});await MarksAsync(e.Id);status.Text="Examination created.";}));}
+    private async Task MarksAsync(Guid id){var detail=await Client.GetAsync<Detail>($"api/examinations/{id}");var e=detail.Exam;var roster=await Attendance.GetRosterAsync(e.CourseId);var existing=detail.Marks.ToDictionary(x=>x.StudentId,x=>x.Marks);Reset();body.Children.Add(new Label{Text=$"{e.Title} | {e.Batch} | Maximum {e.MaximumMarks}",FontSize=20});var entries=new List<(Guid Id,Entry Field)>();foreach(var s in roster.Students.Where(x=>!x.LegacyProgramLabel&&string.Equals(x.Batch,e.Batch,StringComparison.OrdinalIgnoreCase)).OrderBy(x=>x.StudentNumber)){var row=new Grid{ColumnSpacing=12};row.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Star});row.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(130)});var field=new Entry{Placeholder="Not entered",Keyboard=Keyboard.Numeric,IsEnabled=!e.IsPublished,Text=existing.TryGetValue(s.Id,out var m)?m.ToString(CultureInfo.InvariantCulture):null};row.Add(new Label{Text=$"{s.StudentNumber} — {s.FullName}",VerticalOptions=LayoutOptions.Center},0);row.Add(field,1);body.Children.Add(row);entries.Add((s.Id,field));}if(existing.Keys.Except(entries.Select(x=>x.Id)).Any())body.Children.Add(new Label{Text="Some saved marks belong to students outside the current verified roster; they are preserved."});if(!e.IsPublished)body.Children.Add(ButtonFor("Save entered marks",async()=>{if(entries.Any(x=>existing.ContainsKey(x.Id)&&string.IsNullOrWhiteSpace(x.Field.Text)))throw new ArgumentException("A saved score was cleared. Restore it or enter a correction. Enter 0 only for an actual zero score.");var marks=entries.Where(x=>!string.IsNullOrWhiteSpace(x.Field.Text)).Select(x=>new Mark(x.Id,ExamNumber.Read(x.Field.Text))).ToArray();if(marks.Length==0||marks.Any(x=>x.Marks<0||x.Marks>e.MaximumMarks||decimal.Round(x.Marks,2)!=x.Marks))throw new ArgumentException("Enter valid marks within the maximum, up to two decimals.");await Client.PutAsync<Saved>($"api/examinations/{id}/marks",new{revision=e.Revision,marks});await MarksAsync(id);status.Text="Marks saved. Blank fields do not delete existing marks.";}));}
 }

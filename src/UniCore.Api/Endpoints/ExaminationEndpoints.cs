@@ -11,7 +11,12 @@ public static class ExaminationEndpoints
     public static void MapExaminationEndpoints(this IEndpointRouteBuilder app)
     {
         var g = app.MapGroup("/api/examinations").RequireAuthorization(p => p.RequireRole("SuperAdmin", "Admin")).WithTags("Examinations");
-        g.MapGet("/", async (UniCoreDbContext db, CancellationToken ct) => await db.Set<Examination>().AsNoTracking().OrderByDescending(x => x.ExamDate).ToListAsync(ct));
+        g.MapGet("/", async (UniCoreDbContext db, CancellationToken ct) => await (
+            from e in db.Set<Examination>().AsNoTracking()
+            join c in db.Set<UniCore.Domain.Academic.Course>() on e.CourseId equals c.Id
+            orderby e.ExamDate descending, c.Code, e.Id
+            select new { e.Id, e.CourseId, e.Title, e.Batch, e.ExamDate, e.MaximumMarks,
+                e.IsPublished, e.Revision, CourseCode = c.Code }).ToListAsync(ct));
         g.MapPost("/", async (CreateRequest r, UniCoreDbContext db, IAttendanceService roster, CancellationToken ct) => {
             if (string.IsNullOrWhiteSpace(r.Title) || r.Title.Length > 120 || string.IsNullOrWhiteSpace(r.Batch) || r.Batch.Length > 80 || r.MaximumMarks <= 0 || r.MaximumMarks > 10000 || decimal.Round(r.MaximumMarks,2) != r.MaximumMarks || r.ExamDate == default) return Results.BadRequest("Invalid examination details.");
             try {
@@ -31,7 +36,7 @@ public static class ExaminationEndpoints
             var exam=await db.Set<Examination>().FindAsync(new object[]{id},ct);
             if(exam is null) return Results.NotFound();
             if(exam.IsPublished || exam.Revision!=r.Revision) return Results.Conflict("Published or stale examination.");
-            if(r.Marks is null || r.Marks.Length==0 || r.Marks.Select(x=>x.StudentId).Distinct().Count()!=r.Marks.Length || r.Marks.Any(x=>x.Marks<0 || x.Marks>exam.MaximumMarks || decimal.Round(x.Marks,2)!=x.Marks)) return Results.BadRequest("Invalid marks.");
+            if(r.Marks is null || r.Marks.Length==0 || r.Marks.Any(x=>x is null) || r.Marks.Select(x=>x.StudentId).Distinct().Count()!=r.Marks.Length || r.Marks.Any(x=>x.Marks<0 || x.Marks>exam.MaximumMarks || decimal.Round(x.Marks,2)!=x.Marks)) return Results.BadRequest("Invalid marks.");
             UniCore.Application.Attendance.AttendanceRoster rows;
             try { rows=await roster.GetRosterAsync(exam.CourseId,ct); } catch(ArgumentException ex){return Results.BadRequest(ex.Message);}
             var eligible=rows.Students.Where(s=>!s.LegacyProgramLabel && string.Equals(s.Batch,exam.Batch,StringComparison.OrdinalIgnoreCase)).Select(s=>s.Id).ToHashSet();
