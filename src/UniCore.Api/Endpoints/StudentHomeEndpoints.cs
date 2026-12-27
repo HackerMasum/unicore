@@ -1,0 +1,61 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using UniCore.Application.Students;
+using UniCore.Domain.Academic;
+using UniCore.Domain.Attendance;
+using UniCore.Infrastructure.Identity;
+using UniCore.Infrastructure.Persistence;
+using AcademicProgram = UniCore.Domain.Academic.Program;
+
+namespace UniCore.Api.Endpoints;
+
+public static class StudentHomeEndpoints
+{
+    public static void MapStudentHome(this IEndpointRouteBuilder app)
+    {
+        app.MapGet("/api/student/me/dashboard", ReadHome)
+            .RequireAuthorization(p => p.RequireRole("Student"));
+    }
+
+    private static async Task<IResult> ReadHome(HttpContext http, UserManager<ApplicationUser> users,
+        UniCoreDbContext db, CancellationToken ct)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        if (!Guid.TryParse(http.User.FindFirst("sub")?.Value, out var uid)) return Results.Forbid();
+        if (http.Request.Query.Count != 0) return Results.BadRequest();
+        await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
+        var user = await users.FindByIdAsync(uid.ToString());
+        if (user is not { IsActive: true } || await users.IsLockedOutAsync(user) ||
+            !await users.IsInRoleAsync(user, "Student")) return Results.Forbid();
+
+        var student = await (from link in db.Set<StudentAccountLink>().AsNoTracking()
+                             join s in db.Students on link.StudentId equals s.Id
+                             where link.UserId == uid && s.Status == "Active"
+                             select new { s.Id, s.StudentNumber, Name = s.FirstName + " " + s.LastName,
+                                 s.Faculty, s.Department, s.Program, s.Semester, s.Batch, s.Section, s.AcademicSession })
+                             .SingleOrDefaultAsync(ct);
+        if (student is null) return Results.Forbid();
+        var terms = await (from sem in db.Set<Semester>().AsNoTracking()
+                           join prog in db.Set<AcademicProgram>() on sem.ParentId equals prog.Id
+                           join dep in db.Set<Department>() on prog.ParentId equals dep.Id
+                           join fac in db.Set<Faculty>() on dep.ParentId equals fac.Id
+                           where fac.IsActive && dep.IsActive && prog.IsActive && sem.IsActive
+                           select new StudentTerm(sem.Id, fac.Code, fac.Name, dep.Code, dep.Name,
+                               prog.Code, prog.Name, sem.SemesterNumber)).ToListAsync(ct);
+        var term = StudentHomeRules.Resolve(terms, student.Faculty, student.Department, student.Program, student.Semester);
+        var courses = await db.Set<Course>().AsNoTracking()
+            .Where(c => c.IsActive && term != null && c.ParentId == term)
+            .OrderBy(c => c.Code).Select(c => new { c.Code, c.Name, c.Credits }).ToListAsync(ct);
+        var marks = await (from mark in db.Set<AttendanceMark>().AsNoTracking()
+                           join session in db.Set<AttendanceSession>() on mark.SessionId equals session.Id
+                           join course in db.Set<Course>() on session.CourseId equals course.Id
+                           where mark.StudentId == student.Id
+                           select new { session.CourseId, course.Code, course.Name, mark.Status }).ToListAsync(ct);
+        var attendance = marks.GroupBy(m => new { m.CourseId, m.Code, m.Name }).OrderBy(g => g.Key.Code)
+            .Select(g => new { g.Key.Code, g.Key.Name, Counts = StudentHomeRules.Summarize(g.Select(m => m.Status)) }).ToArray();
+        return Results.Ok(new { student.StudentNumber, student.Name, student.Faculty, student.Department,
+            student.Program, student.Semester, student.Batch, student.Section, student.AcademicSession,
+            TermMatched = term.HasValue, Courses = courses, Attendance = attendance,
+            Overall = StudentHomeRules.Summarize(marks.Select(m => m.Status)) });
+    }
+}

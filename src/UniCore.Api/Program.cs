@@ -80,5 +80,6 @@ app.MapResultPreviewEndpoints();
 app.MapResultPublicationEndpoints();
 app.MapGpaEndpoints();
 app.MapStudentResultEndpoints();
+app.MapStudentHome();
 
 app.Run();

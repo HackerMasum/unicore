@@ -357,6 +357,12 @@ public partial class WorkspacePage : ContentPage
 
         if (module.Key == ModuleKey.Dashboard)
         {
+            if (_viewModel.User.Roles.Count() == 1 && _viewModel.User.Roles.Contains("Student"))
+            {
+                if (ModuleHost.Content is not UniCore.App.Views.Students.StudentHomeView)
+                    ModuleHost.Content = new UniCore.App.Views.Students.StudentHomeView(_teacherApi);
+                return;
+            }
             if (_viewModel.User.Roles.Count() == 1 && _viewModel.User.Roles.Contains("Teacher"))
             {
                 ModuleHost.Content = BuildTeacherHome();

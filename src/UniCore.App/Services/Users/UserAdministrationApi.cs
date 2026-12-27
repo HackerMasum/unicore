@@ -31,6 +31,16 @@ public sealed class TeacherExamStudent
     public decimal? Marks { get; set; }
 }
 
+public sealed record StudentCourseCard(string Code, string Name, decimal Credits);
+public sealed record StudentCounts(int Present, int Absent, int Late, int Excused, decimal? Percentage);
+public sealed record StudentCourseAttendance(string Code, string Name, StudentCounts Counts);
+public sealed record StudentHomeData(string StudentNumber, string Name, string? Faculty, string? Department,
+    string? Program, string? Semester, string? Batch, string? Section, string? AcademicSession, bool TermMatched,
+    List<StudentCourseCard> Courses, List<StudentCourseAttendance> Attendance, StudentCounts Overall);
+public sealed record StudentGradeItem(string Code, string Title, DateOnly ExamDate, decimal Marks,
+    decimal MaximumMarks, decimal Percentage, string LetterGrade, decimal GradePoint);
+public sealed record StudentPublishedData(string StudentNumber, List<StudentGradeItem> Results);
+
 public sealed class UserAdministrationApi(IAuthenticatedApiClient client)
 {
     public Task<List<TeacherExamRow>> TeacherExamsAsync()
@@ -40,6 +50,10 @@ public sealed class UserAdministrationApi(IAuthenticatedApiClient client)
     public Task<TeacherSaveResult> SaveTeacherMarksAsync(Guid id, int revision, Dictionary<Guid, decimal> changes)
         => client.PutAsync<TeacherSaveResult>($"api/teacher/me/exams/{id}/marks",
             new { Revision = revision, Marks = changes.Select(x => new { StudentId = x.Key, Marks = x.Value }).ToArray() });
+    public Task<StudentHomeData> StudentHomeAsync()
+        => client.GetAsync<StudentHomeData>("api/student/me/dashboard");
+    public Task<StudentPublishedData> StudentResultsAsync()
+        => client.GetAsync<StudentPublishedData>("api/student/me/results");
     public Task<List<FacultyChoice>> ProfilesAsync()
         => client.GetAsync<List<FacultyChoice>>("api/admin/teacher-links/profiles");
     public Task<FacultyLink> LinkAsync(FacultyLink request)
