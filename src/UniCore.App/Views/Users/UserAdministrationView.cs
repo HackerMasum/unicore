@@ -19,6 +19,7 @@ public sealed class UserAdministrationView : ContentView
     private readonly Button _previous = ButtonFor("Previous");
     private readonly Button _next = ButtonFor("Next");
     private List<AccountRow> _accounts = [];
+    private List<FacultyChoice>? _profiles;
     private int _page;
     private bool _busy;
     private const int PageSize = 12;
@@ -76,7 +77,7 @@ public sealed class UserAdministrationView : ContentView
         _roleHint.Text = selected switch
         {
             "Admin" => "Administrative access to existing university management modules.",
-            "Teacher" => "Teacher sign-in account. Assigned-course permissions will be enabled in a later checkpoint.",
+            "Teacher" => "Teacher sign-in account. Link a faculty profile in the directory to enable My Courses.",
             "Student" => "Links the account to one active student. Student results remain private to that account.",
             _ => "Choose a role to see its access scope."
         };
@@ -103,6 +104,9 @@ public sealed class UserAdministrationView : ContentView
         // Sequential calls preserve the existing session refresh workflow.
         var accounts = await _api.GetAccountsAsync();
         var options = await _api.GetStudentOptionsAsync();
+        _profiles = null;
+        try { _profiles = await _api.ProfilesAsync(); }
+        catch (Exception) { /* Keep the account directory usable if profiles cannot load. */ }
         _accounts = accounts;
         _student.ItemsSource = options;
         _student.SelectedIndex = -1;
@@ -179,8 +183,63 @@ public sealed class UserAdministrationView : ContentView
                 Text($"{roles} · {status}" + (account.Roles.Contains("Student") ?
                     account.StudentId.HasValue ? " · Linked student" : " · Unlinked student" : ""), 12)
             }};
+            if (account.Roles.Length == 1 && account.Roles[0] == "Teacher")
+                AddFacultyControls(details, account);
             _rows.Children.Add(Card(details));
         }
+    }
+
+    private void AddFacultyControls(VerticalStackLayout details, AccountRow account)
+    {
+        if (_profiles is null)
+        {
+            details.Children.Add(Text("Faculty profiles unavailable. Refresh to retry.", 12));
+            return;
+        }
+        var linked = _profiles.FirstOrDefault(p => p.UserId == account.Id);
+        if (linked is not null)
+        {
+            details.Children.Add(Text($"Linked profile: {linked.Label} ({linked.Status})", 13, true));
+            return;
+        }
+        if (!account.IsActive || account.IsLocked) return;
+        var available = _profiles.Where(p => p.UserId is null && p.Status == "Active").ToList();
+        if (available.Count == 0)
+        {
+            details.Children.Add(Text("No available profile. Check active records in Teachers.", 12));
+            return;
+        }
+        var picker = new Picker { Title = "Select faculty profile", ItemsSource = available,
+            ItemDisplayBinding = new Binding(nameof(FacultyChoice.Label)) };
+        var button = ButtonFor("Link teacher profile", true);
+        button.IsEnabled = false;
+        picker.SelectedIndexChanged += (_, _) => button.IsEnabled = picker.SelectedItem is FacultyChoice;
+        button.Clicked += async (_, _) =>
+        {
+            if (_busy || picker.SelectedItem is not FacultyChoice profile || Window?.Page is not Page page) return;
+            _busy = true;
+            IsEnabled = false;
+            try
+            {
+                if (!await page.DisplayAlertAsync("Confirm teacher link",
+                    $"Account: {account.Email}\nProfile: {profile.Label}\nThis grants access to assigned courses. This screen cannot undo the link.",
+                    "Link profile", "Cancel")) return;
+                var result = await _api.LinkAsync(new FacultyLink(account.Id, profile.TeacherId));
+                if (result.UserId != account.Id || result.TeacherId != profile.TeacherId)
+                    throw new InvalidOperationException();
+                await LoadAsync();
+                Say("Teacher profile linked.");
+            }
+            catch (Exception)
+            {
+                _profiles = null;
+                RenderRows();
+                Say("Could not confirm link status. Refresh the directory before retrying.", true);
+            }
+            finally { IsEnabled = true; _busy = false; }
+        };
+        details.Children.Add(picker);
+        details.Children.Add(button);
     }
 
     private void Say(string message, bool error = false)

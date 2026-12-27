@@ -70,6 +70,7 @@ app.MapStudentEndpoints();
 app.MapDashboardEndpoints();
 app.MapAcademicEndpoints();
 app.MapTeacherEndpoints();
+app.MapTeacherAccessEndpoints();
 app.MapAttendanceEndpoints();
 app.MapExaminationEndpoints();
 app.MapGradingEndpoints();

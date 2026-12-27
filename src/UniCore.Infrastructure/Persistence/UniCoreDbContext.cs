@@ -31,6 +31,16 @@ public sealed class UniCoreDbContext(
         modelBuilder.ApplyConfiguration(new StudentPhotoConfiguration());
         AcademicConfiguration.Configure(modelBuilder);
         TeacherConfiguration.Configure(modelBuilder);
+        modelBuilder.Entity<TeacherAccountLink>(e =>
+        {
+            e.ToTable("teacher_account_links");
+            e.HasKey(x => x.UserId);
+            e.Property(x => x.UserId).ValueGeneratedNever();
+            e.HasIndex(x => x.TeacherId).IsUnique();
+            e.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.LinkedBy).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<UniCore.Domain.Teachers.Teacher>().WithMany().HasForeignKey(x => x.TeacherId).OnDelete(DeleteBehavior.Restrict);
+        });
         AttendanceConfiguration.Configure(modelBuilder);
         ExaminationConfiguration.Configure(modelBuilder);
         GradingConfiguration.Configure(modelBuilder);

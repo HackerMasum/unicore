@@ -13,6 +13,7 @@ public partial class WorkspacePage : ContentPage
     private readonly AppShellViewModel _viewModel;
     private readonly UniCore.App.Views.Students.StudentsView _studentsView; private readonly DashboardViewModel _dashboardViewModel;
     private readonly DashboardView _dashboardView;
+    private readonly UniCore.App.Services.Users.UserAdministrationApi _teacherApi;
     private readonly UniCore.App.Views.Academic.AcademicView _academicView;
     private readonly UniCore.App.Views.Teachers.TeachersView _teachersView;
     private readonly UniCore.App.Views.Attendance.AttendanceView _attendanceView;
@@ -36,6 +37,7 @@ public partial class WorkspacePage : ContentPage
         _teachersView = new UniCore.App.Views.Teachers.TeachersView(teacherApi, academicApi);
         _attendanceView = new UniCore.App.Views.Attendance.AttendanceView(attendanceApi);
         _gradingEditor = new UniCore.App.Views.Examinations.GradingEditor(gradingApi);
+        _teacherApi = userAdminApi;
         _userAdminView = new UniCore.App.Views.Users.UserAdministrationView(userAdminApi);
 
         _viewModel = viewModel;
@@ -248,6 +250,68 @@ public partial class WorkspacePage : ContentPage
         }
     }
 
+    private View BuildTeacherHome()
+    {
+        var list = new VerticalStackLayout { Spacing = 10 };
+        var refresh = new Button { Text = "Refresh courses", CornerRadius = 8, FontSize = 13,
+            BackgroundColor = Color.FromArgb("#2563EB"), TextColor = Colors.White,
+            HorizontalOptions = LayoutOptions.Start };
+        var summary = new Label { FontSize = 14 };
+        summary.SetAppThemeColor(Label.TextColorProperty, Color.FromArgb("#475569"), Color.FromArgb("#CBD5E1"));
+        var header = new Border
+        {
+            StrokeThickness = 0, Padding = 20, BackgroundColor = Color.FromArgb("#1E40AF"),
+            StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 12 },
+            Content = new VerticalStackLayout { Spacing = 6, Children =
+            {
+                new Label { Text = "TEACHER DASHBOARD", TextColor = Color.FromArgb("#BFDBFE"), FontSize = 12 },
+                new Label { Text = $"Welcome, {_viewModel.DisplayName}", TextColor = Colors.White,
+                    FontFamily = "OpenSansSemibold", FontSize = 23 }
+            }}
+        };
+        var title = new Label { Text = "My Courses", FontFamily = "OpenSansSemibold", FontSize = 20 };
+        title.SetAppThemeColor(Label.TextColorProperty, Color.FromArgb("#0F172A"), Colors.White);
+        async Task LoadCourses()
+        {
+            if (!refresh.IsEnabled) return;
+            refresh.IsEnabled = false;
+            list.Children.Clear();
+            summary.Text = "Loading assigned courses...";
+            try
+            {
+                var courses = await _teacherApi.MyCoursesAsync();
+                summary.Text = courses.Count == 0 ? "No active courses assigned." :
+                    $"Active courses: {courses.Count}   |   Credits: {courses.Sum(c => c.Credits):0.##}";
+                foreach (var course in courses)
+                {
+                    var name = new Label { Text = $"{course.Code}   {course.Name}", FontSize = 16,
+                        FontFamily = "OpenSansSemibold", LineBreakMode = LineBreakMode.WordWrap };
+                    name.SetAppThemeColor(Label.TextColorProperty, Color.FromArgb("#0F172A"), Colors.White);
+                    var credits = new Label { Text = $"Credits: {course.Credits:0.##}", FontSize = 13 };
+                    credits.SetAppThemeColor(Label.TextColorProperty, Color.FromArgb("#475569"), Color.FromArgb("#CBD5E1"));
+                    var card = new Border { Padding = 16, StrokeThickness = 1,
+                        StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 10 },
+                        Content = new VerticalStackLayout { Spacing = 5, Children = { name, credits } } };
+                    card.SetAppThemeColor(VisualElement.BackgroundColorProperty, Colors.White, Color.FromArgb("#1E293B"));
+                    card.SetAppTheme<Brush>(Border.StrokeProperty, new SolidColorBrush(Color.FromArgb("#E2E8F0")),
+                        new SolidColorBrush(Color.FromArgb("#334155")));
+                    list.Children.Add(card);
+                }
+            }
+            catch (Exception)
+            {
+                list.Children.Clear();
+                summary.Text = "Courses unavailable. Check your connection or ask the administrator to verify your faculty link.";
+            }
+            finally { refresh.IsEnabled = true; }
+        }
+        refresh.Clicked += async (_, _) => await LoadCourses();
+        var view = new ScrollView { Content = new VerticalStackLayout { Spacing = 14,
+            Padding = new Thickness(4, 4, 4, 16), Children = { header, title, summary, refresh, list } } };
+        view.Loaded += async (_, _) => await LoadCourses();
+        return view;
+    }
+
     private void RenderModule()
     {
         var module = _viewModel.SelectedModule; if (module.Key == ModuleKey.Students) { ModuleHost.Content = _studentsView; _ = _studentsView.RefreshAsync(); return; }
@@ -283,6 +347,11 @@ public partial class WorkspacePage : ContentPage
 
         if (module.Key == ModuleKey.Dashboard)
         {
+            if (_viewModel.User.Roles.Count() == 1 && _viewModel.User.Roles.Contains("Teacher"))
+            {
+                ModuleHost.Content = BuildTeacherHome();
+                return;
+            }
             ModuleHost.Content = _dashboardView;
             _ = _dashboardViewModel.RefreshAsync();
             return;
