@@ -63,6 +63,7 @@ app.MapGet("/health/database", async (
 .WithName("DatabaseHealthCheck");
 
 app.MapAuthenticationEndpoints();
+app.MapUserAdministrationEndpoints();
 
 app.MapStudentEndpoints();
 

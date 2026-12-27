@@ -17,6 +17,7 @@ public partial class WorkspacePage : ContentPage
     private readonly UniCore.App.Views.Teachers.TeachersView _teachersView;
     private readonly UniCore.App.Views.Attendance.AttendanceView _attendanceView;
     private readonly UniCore.App.Views.Examinations.GradingEditor _gradingEditor;
+    private readonly UniCore.App.Views.Users.UserAdministrationView _userAdminView;
 
     private readonly Dictionary<ModuleKey, Button> _navigationButtons =
         new();
@@ -28,13 +29,14 @@ public partial class WorkspacePage : ContentPage
 
     public WorkspacePage(
         AppShellViewModel viewModel,
-        IDashboardApi dashboardApi, UniCore.App.Services.Students.IStudentApi studentApi, UniCore.App.Services.Students.IStudentPhotoApi photoApi, UniCore.App.Services.Academic.AcademicApi academicApi, UniCore.App.Services.Teachers.TeacherApi teacherApi, UniCore.App.Services.Attendance.AttendanceApi attendanceApi, UniCore.App.Views.Examinations.GradingApi gradingApi)
+        IDashboardApi dashboardApi, UniCore.App.Services.Students.IStudentApi studentApi, UniCore.App.Services.Students.IStudentPhotoApi photoApi, UniCore.App.Services.Academic.AcademicApi academicApi, UniCore.App.Services.Teachers.TeacherApi teacherApi, UniCore.App.Services.Attendance.AttendanceApi attendanceApi, UniCore.App.Views.Examinations.GradingApi gradingApi, UniCore.App.Services.Users.UserAdministrationApi userAdminApi)
     {
         InitializeComponent(); _studentsView = new UniCore.App.Views.Students.StudentsView(studentApi, photoApi, academicApi);
         _academicView = new UniCore.App.Views.Academic.AcademicView(academicApi);
         _teachersView = new UniCore.App.Views.Teachers.TeachersView(teacherApi, academicApi);
         _attendanceView = new UniCore.App.Views.Attendance.AttendanceView(attendanceApi);
         _gradingEditor = new UniCore.App.Views.Examinations.GradingEditor(gradingApi);
+        _userAdminView = new UniCore.App.Views.Users.UserAdministrationView(userAdminApi);
 
         _viewModel = viewModel;
         BindingContext = viewModel;
@@ -269,6 +271,13 @@ public partial class WorkspacePage : ContentPage
         {
             ModuleHost.Content = _academicView;
             _ = _academicView.RefreshAsync();
+            return;
+        }
+
+        if (module.Key == ModuleKey.Users)
+        {
+            ModuleHost.Content = _userAdminView;
+            _ = _userAdminView.RefreshAsync();
             return;
         }
 

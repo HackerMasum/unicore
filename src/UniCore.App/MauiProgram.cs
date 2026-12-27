@@ -77,6 +77,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<IAuthenticatedApiClient, AuthenticatedApiClient>();
         builder.Services.AddSingleton<IDashboardApi, DashboardApi>();
         builder.Services.AddSingleton<IStudentApi, StudentApi>();
+        builder.Services.AddSingleton<UniCore.App.Services.Users.UserAdministrationApi>();
         builder.Services.AddSingleton<IStudentPhotoApi, StudentPhotoApi>();
         builder.Services.AddSingleton<UniCore.App.Services.Academic.AcademicApi>();
         builder.Services.AddSingleton<UniCore.App.Services.Teachers.TeacherApi>();

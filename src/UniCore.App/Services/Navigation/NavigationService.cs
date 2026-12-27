@@ -68,9 +68,9 @@ public sealed class NavigationService : INavigationService
                 ModuleKey.Users,
                 "Users & Roles",
                 "Administration",
-                "Manage user accounts and system permissions.",
+                "Provision accounts, assign initial roles and review access.",
                 "UR",
-                false),
+                true),
 
             new NavigationModule(
                 ModuleKey.Settings,
