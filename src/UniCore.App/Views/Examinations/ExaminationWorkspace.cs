@@ -32,6 +32,7 @@ public sealed class ExaminationWorkspace : ContentView
         var nav=new HorizontalStackLayout{Spacing=8};
         nav.Children.Add(ButtonFor("Examinations",ListAsync));
         nav.Children.Add(ButtonFor("Create examination",CreateAsync));
+        nav.Children.Add(ButtonFor("Admit cards", AdmitAsync));
         nav.Children.Add(ButtonFor("Results preview",ResultsAsync));
         nav.Children.Add(ButtonFor("Publication",PublicationAsync));
         nav.Children.Add(ButtonFor("GPA / CGPA",GpaAsync));
@@ -50,6 +51,43 @@ public sealed class ExaminationWorkspace : ContentView
         public sealed record GpaChoice(Guid Id, Guid CourseId, int Term, string Code, decimal Credits,
         string Title, DateOnly ExamDate, string Letter, decimal Point, bool Passed, decimal Scale);
     public sealed record GpaReport(string StudentNumber, List<GpaChoice> Options, List<string> Lines);
+
+    public sealed record Card(Guid Id, string Title, string Batch, DateOnly ExamDate,
+        string CourseCode, string CourseName, string StudentNumber, string FullName);
+
+    private async Task AdmitAsync()
+    {
+        Reset();
+        var exams = (await Client.GetAsync<List<Exam>>("api/examinations/"))
+            .Where(e => !e.IsPublished && !string.IsNullOrWhiteSpace(e.Batch)).ToList();
+        body.Children.Add(new Label { Text = "Examination admit card", FontSize = 22, FontAttributes = FontAttributes.Bold });
+        if (exams.Count == 0) { status.Text = "No unpublished examinations with a batch."; return; }
+        body.Children.Add(new Label { Text = "Check eligibility before signing. Only course roster and batch are checked here. Time and venue appear on this copy only." });
+        var picker = new Picker { Title = "Select examination", ItemsSource = exams.Select(DescribeExam).ToList() };
+        var number = new Entry { Placeholder = "Exact student number" };
+        var time = new Entry { Placeholder = "Exam time (optional)", MaxLength = 35 };
+        var venue = new Entry { Placeholder = "Venue (optional)", MaxLength = 70 };
+        body.Children.Add(picker);
+        body.Children.Add(number);
+        body.Children.Add(time);
+        body.Children.Add(venue);
+        picker.SelectedIndexChanged += (_, _) => { time.Text = venue.Text = string.Empty; };
+        body.Children.Add(ButtonFor("Preview admit card", async () =>
+        {
+            if (picker.SelectedIndex < 0 || string.IsNullOrWhiteSpace(number.Text))
+                throw new ArgumentException("Select an examination and enter the student number.");
+            var exam = exams[picker.SelectedIndex];
+            var studentNumber = number.Text.Trim();
+            var when = time.Text?.Trim() ?? "";
+            var whereText = venue.Text?.Trim() ?? "";
+            var card = await Client.PostAsync<Card>($"api/examinations/{exam.Id}/admit-card", new { studentNumber });
+            if (card.Id != exam.Id || card.StudentNumber != studentNumber || card.Title != exam.Title ||
+                card.Batch != exam.Batch || card.ExamDate != exam.ExamDate || picker.SelectedIndex < 0 ||
+                exams[picker.SelectedIndex] != exam || number.Text?.Trim() != studentNumber)
+                throw new ArgumentException("Selection changed. Reload Admit cards.");
+            await Navigation.PushModalAsync(new AdmitPreview(card, when, whereText));
+        }));
+    }
 
     private Task GpaAsync()
     {

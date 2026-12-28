@@ -5,6 +5,7 @@ using UniCore.Infrastructure.Persistence;
 namespace UniCore.Api.Endpoints;
 public static class ExaminationEndpoints
 {
+    public sealed record AdmitRequest(string? StudentNumber);
     public sealed record CreateRequest(Guid CourseId, string Title, string Batch, DateOnly ExamDate, decimal MaximumMarks);
     public sealed record MarkRequest(Guid StudentId, decimal Marks);
     public sealed record SaveRequest(int Revision, MarkRequest[] Marks);
@@ -17,6 +18,31 @@ public static class ExaminationEndpoints
             orderby e.ExamDate descending, c.Code, e.Id
             select new { e.Id, e.CourseId, e.Title, e.Batch, e.ExamDate, e.MaximumMarks,
                 e.IsPublished, e.Revision, CourseCode = c.Code }).ToListAsync(ct));
+        g.MapPost("/{id:guid}/admit-card", async Task<IResult> (Guid id, AdmitRequest request,
+            UniCoreDbContext db, IAttendanceService roster, HttpContext http, CancellationToken ct) =>
+        {
+            http.Response.Headers["Cache-Control"] = "no-store";
+            var number = request.StudentNumber?.Trim();
+            if (string.IsNullOrWhiteSpace(number)) return Results.BadRequest("Enter the student number.");
+            var exam = await db.Set<Examination>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct);
+            if (exam == null) return Results.NotFound();
+            if (exam.IsPublished || string.IsNullOrWhiteSpace(exam.Batch))
+                return Results.Conflict("Select an unpublished examination with a batch.");
+            var course = (await roster.GetOptionsAsync(ct)).SingleOrDefault(x => x.Id == exam.CourseId);
+            if (course == null) return Results.Conflict("Course unavailable.");
+            try
+            {
+                var rows = await roster.GetRosterAsync(exam.CourseId, ct);
+                var matches = rows.Students.Where(s => !s.LegacyProgramLabel &&
+                    string.Equals(s.Batch, exam.Batch, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(s.StudentNumber, number, StringComparison.Ordinal)).Take(2).ToArray();
+                if (matches.Length != 1) return Results.BadRequest("Check student number, course roster and batch.");
+                var student = matches[0];
+                return Results.Ok(new { exam.Id, exam.Title, exam.Batch, exam.ExamDate,
+                    CourseCode = course.Code, CourseName = course.Name, student.StudentNumber, student.FullName });
+            }
+            catch (ArgumentException) { return Results.Conflict("Reload the course roster."); }
+        });
         g.MapPost("/", async (CreateRequest r, UniCoreDbContext db, IAttendanceService roster, CancellationToken ct) => {
             if (string.IsNullOrWhiteSpace(r.Title) || r.Title.Length > 120 || string.IsNullOrWhiteSpace(r.Batch) || r.Batch.Length > 80 || r.MaximumMarks <= 0 || r.MaximumMarks > 10000 || decimal.Round(r.MaximumMarks,2) != r.MaximumMarks || r.ExamDate == default) return Results.BadRequest("Invalid examination details.");
             try {
