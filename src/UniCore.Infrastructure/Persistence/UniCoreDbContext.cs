@@ -44,6 +44,7 @@ public sealed class UniCoreDbContext(
         AttendanceConfiguration.Configure(modelBuilder);
         ExaminationConfiguration.Configure(modelBuilder);
         GradingConfiguration.Configure(modelBuilder);
+        FeeConfiguration.Configure(modelBuilder);
         modelBuilder.Entity<UniCore.Infrastructure.Identity.StudentAccountLink>(e =>
         {
             e.ToTable("student_account_links");

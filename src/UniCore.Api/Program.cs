@@ -81,5 +81,6 @@ app.MapResultPublicationEndpoints();
 app.MapGpaEndpoints();
 app.MapStudentResultEndpoints();
 app.MapStudentHome();
+app.MapFees();
 
 app.Run();

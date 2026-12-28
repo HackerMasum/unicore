@@ -2,6 +2,12 @@ using UniCore.App.Services.Api;
 
 namespace UniCore.App.Services.Users;
 
+public sealed record FeeStudent(Guid Id, string StudentNumber, string Name, string Status);
+public sealed record InvoiceRow(Guid Id, string Reference, string Description, decimal Amount, decimal Paid, DateTime CreatedUtc);
+public sealed record PaymentRow(Guid Id, Guid InvoiceId, string Receipt, decimal Amount, DateTime RecordedUtc);
+public sealed record FeeStatement(FeeStudent Student, decimal Billed, decimal Paid, decimal Outstanding,
+    List<InvoiceRow> Invoices, List<PaymentRow> Payments);
+
 public sealed record AccountRow(Guid Id, string DisplayName, string Email,
     string[] Roles, bool IsActive, bool IsLocked, Guid? StudentId);
 public sealed record StudentOption(Guid Id, string StudentNumber, string Name)
@@ -46,6 +52,13 @@ public sealed record StudentPublishedData(string StudentNumber, List<StudentGrad
 
 public sealed class UserAdministrationApi(IAuthenticatedApiClient client)
 {
+    public Task<FeeStatement> StatementAsync(string number)
+        => client.GetAsync<FeeStatement>("api/accounts/statement?studentNumber=" + Uri.EscapeDataString(number));
+    public Task<InvoiceRow> IssueAsync(Guid studentId, string reference, string description, decimal amount)
+        => client.PostAsync<InvoiceRow>("api/accounts/invoices", new { studentId, reference, description, amount });
+    public Task<PaymentRow> PayAsync(Guid id, decimal amount, decimal expectedPaid, string receipt)
+        => client.PostAsync<PaymentRow>($"api/accounts/invoices/{id}/payments", new { amount, expectedPaid, receipt });
+
     public Task<List<TeacherExamRow>> TeacherExamsAsync()
         => client.GetAsync<List<TeacherExamRow>>("api/teacher/me/exams/");
     public Task<TeacherExamSheet> TeacherSheetAsync(Guid id)

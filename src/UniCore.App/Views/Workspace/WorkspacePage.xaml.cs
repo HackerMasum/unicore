@@ -348,6 +348,13 @@ public partial class WorkspacePage : ContentPage
             return;
         }
 
+        if (module.Key == ModuleKey.Accounts &&
+            (_viewModel.User.Roles.Contains("Admin") || _viewModel.User.Roles.Contains("SuperAdmin")))
+        {
+            ModuleHost.Content = new UniCore.App.Views.Accounts.AccountsView(_teacherApi);
+            return;
+        }
+
         if (module.Key == ModuleKey.Users)
         {
             ModuleHost.Content = _userAdminView;
