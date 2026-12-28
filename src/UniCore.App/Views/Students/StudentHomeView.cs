@@ -9,7 +9,7 @@ public sealed class StudentHomeView : ContentView
     private readonly VerticalStackLayout _panel = new() { Spacing = 8 };
     private static Button RefreshButton() => new() { Text = "Refresh", CornerRadius = 8, TextColor = Colors.White,
         BackgroundColor = Color.FromArgb("#2563EB"), HorizontalOptions = LayoutOptions.End };
-    private readonly string[] _sections = ["Profile", "Courses", "Attendance", "Results", "GPA"];
+    private readonly string[] _sections = ["Profile", "Courses", "Attendance", "Results", "GPA", "Fees"];
     private readonly List<Button> _tabs = [];
     private StudentHomeData? _home;
     private StudentPublishedData? _published;
@@ -114,6 +114,51 @@ public sealed class StudentHomeView : ContentView
         finally { refresh.IsEnabled = true; _busy = false; }
     }
 
+    private async Task ShowFeesAsync(StudentHomeData home, VerticalStackLayout panel)
+    {
+        panel.Add(Caption("Loading your statement...", 14));
+        try
+        {
+            var data = await _api.MyFeesAsync();
+            if (data.Student.StudentNumber != home.StudentNumber) throw new InvalidOperationException();
+            panel.Children.Clear();
+            static string Money(decimal n) => "BDT " + n.ToString("N2", System.Globalization.CultureInfo.InvariantCulture);
+            var totals = new Grid { ColumnSpacing = 8 };
+            void Metric(int col, string label, decimal value)
+            {
+                totals.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Star });
+                totals.Add(Card(new VerticalStackLayout { Spacing = 4, Children =
+                    { Caption(label, 12), Caption(Money(value), 16, true) } }), col, 0);
+            }
+            Metric(0, "Billed", data.Billed);
+            Metric(1, "Paid", data.Paid);
+            Metric(2, "Outstanding", data.Outstanding);
+            panel.Add(totals);
+            panel.Add(Caption("My invoices", 17, true));
+            if (data.Invoices.Count == 0) panel.Add(Caption("No invoices issued yet.", 14));
+            foreach (var item in data.Invoices)
+            {
+                var due = item.Amount - item.Paid;
+                panel.Add(Card(new VerticalStackLayout { Spacing = 5, Children = {
+                    Caption($"{item.Reference}   ·   {item.Description}", 15, true),
+                    Caption($"{item.CreatedUtc.ToLocalTime():dd MMM yyyy}   |   Billed {Money(item.Amount)}   |   Paid {Money(item.Paid)}", 13),
+                    Caption(due == 0 ? "Paid in full" : $"Due {Money(due)}", 14, true) } }));
+            }
+            panel.Add(Caption("Payment history", 17, true));
+            if (data.Payments.Count == 0) panel.Add(Caption("No payments recorded.", 14));
+            foreach (var payment in data.Payments)
+                panel.Add(Card(new VerticalStackLayout { Spacing = 5, Children = {
+                    Caption($"Receipt {payment.Receipt}   ·   {Money(payment.Amount)}", 15, true),
+                    Caption($"Invoice {data.Invoices.Single(i => i.Id == payment.InvoiceId).Reference}   |   {payment.RecordedUtc.ToLocalTime():dd MMM yyyy HH:mm}", 13),
+                    UniCore.App.Views.Accounts.ReceiptPreview.CreateButton(data, payment) } }));
+        }
+        catch (Exception)
+        {
+            panel.Children.Clear();
+            panel.Add(Caption("Statement unavailable. Refresh the dashboard or check your student account link.", 14));
+        }
+    }
+
     private void RenderSection()
     {
         if (_home is not { } data) return;
@@ -147,6 +192,11 @@ public sealed class StudentHomeView : ContentView
                     Row($"{item.Code}   {item.Name}   |   {Percent(c)}",
                         $"Present {c.Present}     Absent {c.Absent}     Late {c.Late}     Excused {c.Excused}");
                 }
+                break;
+            case 5:
+                var fees = new VerticalStackLayout { Spacing = 10 };
+                _panel.Children.Add(fees);
+                _ = ShowFeesAsync(data, fees);
                 break;
             case 4:
                 _panel.Children.Add(Caption("GPA preview", 18, true));

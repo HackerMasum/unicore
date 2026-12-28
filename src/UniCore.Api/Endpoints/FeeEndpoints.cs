@@ -14,6 +14,7 @@ public static class FeeEndpoints
 
     public static void MapFees(this IEndpointRouteBuilder app)
     {
+        app.MapGet("/api/student/me/fees", MyFees).RequireAuthorization(p => p.RequireRole("Student"));
         var group = app.MapGroup("/api/accounts")
             .RequireAuthorization(p => p.RequireRole("Admin", "SuperAdmin"));
         group.AddEndpointFilter(async (context, next) =>
@@ -35,6 +36,34 @@ public static class FeeEndpoints
         group.MapGet("/statement", Statement);
         group.MapPost("/invoices", Issue);
         group.MapPost("/invoices/{id:guid}/payments", Pay);
+    }
+
+    private static async Task<IResult> MyFees(HttpContext http, UserManager<ApplicationUser> users,
+        UniCoreDbContext db, CancellationToken ct)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        if (http.Request.Query.Count != 0) return Results.BadRequest();
+        if (!Guid.TryParse(http.User.FindFirst("sub")?.Value, out var uid)) return Results.Forbid();
+        await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
+        var user = await users.FindByIdAsync(uid.ToString());
+        if (user is not { IsActive: true } || await users.IsLockedOutAsync(user) ||
+            !await users.IsInRoleAsync(user, "Student")) return Results.Forbid();
+
+        var student = await (from link in db.Set<StudentAccountLink>()
+            join s in db.Students on link.StudentId equals s.Id
+            where link.UserId == uid && s.Status == "Active"
+            select new { s.Id, s.StudentNumber, Name = s.FirstName + " " + s.LastName, s.Status }).SingleOrDefaultAsync(ct);
+        if (student == null) return Results.Forbid();
+        var own = db.Set<FeeInvoice>().Where(i => i.StudentId == student.Id);
+        var invoices = await own.OrderByDescending(i => i.CreatedUtc)
+            .Select(i => new { i.Id, i.Reference, i.Description, i.Amount, i.Paid, i.CreatedUtc }).ToListAsync(ct);
+        var payments = await (from p in db.Set<FeePayment>()
+            join i in own on p.InvoiceId equals i.Id
+            orderby p.RecordedUtc descending
+            select new { p.Id, p.InvoiceId, p.Receipt, p.Amount, p.RecordedUtc }).ToListAsync(ct);
+        await tx.CommitAsync(ct);
+        decimal billed = invoices.Sum(i => i.Amount), paid = invoices.Sum(i => i.Paid);
+        return Results.Ok(new { student, currency = "BDT", billed, paid, outstanding = billed - paid, invoices, payments });
     }
 
     private static async Task<IResult> Statement(string studentNumber, UniCoreDbContext db, CancellationToken ct)

@@ -163,6 +163,7 @@ public sealed class AccountsView : ContentView
         foreach (var payment in data.Payments)
             _detail.Add(Card(new VerticalStackLayout { Spacing = 4, Children = {
                 Caption($"Receipt {payment.Receipt}   ·   {Money(payment.Amount)}", 15, true),
-                Caption($"Invoice {references[payment.InvoiceId]}   |   {payment.RecordedUtc.ToLocalTime():dd MMM yyyy HH:mm}", 13) } }));
+                Caption($"Invoice {references[payment.InvoiceId]}   |   {payment.RecordedUtc.ToLocalTime():dd MMM yyyy HH:mm}", 13),
+                ReceiptPreview.CreateButton(data, payment) } }));
     }
 }

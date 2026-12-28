@@ -52,6 +52,8 @@ public sealed record StudentPublishedData(string StudentNumber, List<StudentGrad
 
 public sealed class UserAdministrationApi(IAuthenticatedApiClient client)
 {
+    public Task<FeeStatement> MyFeesAsync() => client.GetAsync<FeeStatement>("api/student/me/fees");
+
     public Task<FeeStatement> StatementAsync(string number)
         => client.GetAsync<FeeStatement>("api/accounts/statement?studentNumber=" + Uri.EscapeDataString(number));
     public Task<InvoiceRow> IssueAsync(Guid studentId, string reference, string description, decimal amount)
