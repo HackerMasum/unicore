@@ -206,6 +206,31 @@ public sealed class StudentHomeView : ContentView
                     _panel.Children.Add(Caption("Preview unavailable. Ask the registrar to check your academic records.", 14));
                     break;
                 }
+#if WINDOWS
+                var transcript = RefreshButton();
+                transcript.Text = "Unofficial transcript PDF";
+                transcript.HorizontalOptions = LayoutOptions.Start;
+                transcript.Clicked += async (_, _) =>
+                {
+                    if (!transcript.IsEnabled) return;
+                    transcript.IsEnabled = false;
+                    try
+                    {
+                        var sheet = await _api.TranscriptAsync();
+                        if (transcript.Window == null || !ReferenceEquals(data, _home) || _section != 4) return;
+                        if (sheet.StudentNumber != data.StudentNumber || sheet.Courses.Count == 0)
+                            throw new InvalidOperationException();
+                        await transcript.Navigation.PushModalAsync(new TranscriptPreview(sheet));
+                    }
+                    catch (Exception)
+                    {
+                        if (transcript.Window?.Page is Page page)
+                            await page.DisplayAlertAsync("Transcript unavailable", "Refresh your dashboard and check your academic record.", "OK");
+                    }
+                    finally { transcript.IsEnabled = true; }
+                };
+                _panel.Children.Add(transcript);
+#endif
                 if (progress.Cumulative is { } total)
                     Row($"CGPA through semester {progress.Through}   |   {total.Average:0.00} / {total.Scale:0.##}",
                         $"Credits earned: {total.Earned:0.##} of {total.Attempted:0.##} attempted");

@@ -42,6 +42,10 @@ public sealed record StudentCounts(int Present, int Absent, int Late, int Excuse
 public sealed record StudentCourseAttendance(string Code, string Name, StudentCounts Counts);
 public sealed record StudentAverage(decimal Attempted, decimal Earned, decimal Average, decimal Scale);
 public sealed record StudentTermAverage(int Semester, int Required, int Available, string State, StudentAverage? Gpa);
+public sealed record TranscriptLine(int Semester, string Code, string Name, decimal Credits,
+    int Count, string? Letter, decimal? Point, bool? Passed);
+public sealed record TranscriptData(string StudentNumber, string Name, string? Program, string? Department,
+    string? Batch, string? AcademicSession, StudentProgress Progress, List<TranscriptLine> Courses);
 public sealed record StudentProgress(int Through, StudentAverage? Cumulative, List<StudentTermAverage> Terms);
 public sealed record StudentHomeData(string StudentNumber, string Name, string? Faculty, string? Department,
     string? Program, string? Semester, string? Batch, string? Section, string? AcademicSession, bool TermMatched,
@@ -72,6 +76,9 @@ public sealed class UserAdministrationApi(IAuthenticatedApiClient client)
     public Task<TeacherSaveResult> SaveTeacherMarksAsync(Guid id, int revision, Dictionary<Guid, decimal> changes)
         => client.PutAsync<TeacherSaveResult>($"api/teacher/me/exams/{id}/marks",
             new { Revision = revision, Marks = changes.Select(x => new { StudentId = x.Key, Marks = x.Value }).ToArray() });
+    public Task<TranscriptData> TranscriptAsync()
+        => client.GetAsync<TranscriptData>("api/student/me/transcript");
+
     public Task<StudentHomeData> StudentHomeAsync()
         => client.GetAsync<StudentHomeData>("api/student/me/dashboard");
     public Task<StudentPublishedData> StudentResultsAsync()
