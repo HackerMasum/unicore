@@ -85,7 +85,7 @@ public sealed class ExaminationWorkspace : ContentView
                 card.Batch != exam.Batch || card.ExamDate != exam.ExamDate || picker.SelectedIndex < 0 ||
                 exams[picker.SelectedIndex] != exam || number.Text?.Trim() != studentNumber)
                 throw new ArgumentException("Selection changed. Reload Admit cards.");
-            await Navigation.PushModalAsync(new AdmitPreview(card, when, whereText));
+            await Navigation.PushModalAsync(new AdmitPreview(card, when, whereText, await InstitutionProfile.Header(this)));
         }));
     }
 

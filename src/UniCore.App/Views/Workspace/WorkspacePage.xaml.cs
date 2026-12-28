@@ -45,6 +45,16 @@ public partial class WorkspacePage : ContentPage
 
         _viewModel = viewModel;
         BindingContext = viewModel;
+        Loaded += async (_, _) =>
+        {
+            var before = brandRevision;
+            try
+            {
+                var profile = await InstitutionProfile.Client(this).GetAsync<InstitutionProfile>(InstitutionProfile.Route);
+                if (before == brandRevision && Window != null) ApplyInstitutionLogo(profile.Logo);
+            }
+            catch (Exception) { /* Keep the packaged logo while the API is unavailable. */ }
+        };
 
         var isSuperAdmin =
             viewModel.User.Roles.Contains("SuperAdmin");
@@ -315,6 +325,15 @@ public partial class WorkspacePage : ContentPage
         return view;
     }
 
+    private int brandRevision;
+    private void ApplyInstitutionLogo(string value)
+    {
+        brandRevision++;
+        InstitutionImage.Source = string.IsNullOrEmpty(value)
+            ? ImageSource.FromFile(_viewModel.InstitutionLogo)
+            : ImageSource.FromStream(() => new MemoryStream(Convert.FromBase64String(value)));
+    }
+
     private void RenderModule()
     {
         var module = _viewModel.SelectedModule; if (module.Key == ModuleKey.Students) { ModuleHost.Content = _studentsView; _ = _studentsView.RefreshAsync(); return; }
@@ -345,6 +364,12 @@ public partial class WorkspacePage : ContentPage
         {
             ModuleHost.Content = _academicView;
             _ = _academicView.RefreshAsync();
+            return;
+        }
+
+        if (module.Key == ModuleKey.Settings)
+        {
+            ModuleHost.Content = new InstitutionView(_viewModel.User.Roles.Contains("SuperAdmin"), ApplyInstitutionLogo);
             return;
         }
 

@@ -14,7 +14,7 @@ internal sealed class ReceiptPreview : ContentPage
         {
             if (!button.IsEnabled) return;
             button.IsEnabled = false;
-            try { await button.Navigation.PushModalAsync(new ReceiptPreview(data, payment)); }
+            try { await button.Navigation.PushModalAsync(new ReceiptPreview(data, payment, await InstitutionProfile.Header(button))); }
             catch (Exception)
             {
                 if (button.Window?.Page is Page page)
@@ -25,7 +25,7 @@ internal sealed class ReceiptPreview : ContentPage
         return button;
     }
 
-    private ReceiptPreview(FeeStatement data, PaymentRow payment)
+    private ReceiptPreview(FeeStatement data, PaymentRow payment, string institutionHeader)
     {
         var bill = data.Invoices.Single(i => i.Id == payment.InvoiceId);
         var view = new Microsoft.Maui.Controls.WebView();
@@ -92,7 +92,7 @@ internal sealed class ReceiptPreview : ContentPage
         var tag = Environment.GetEnvironmentVariable("UNICORE_RECEIPT_DEMO") == "1" ? "TEST COPY · " : "";
         view.Source = new HtmlWebViewSource { Html = $$"""
             <!doctype html><html><head><meta charset="utf-8">
-            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
             <style>
             @page { size:A4; margin:18mm }
             body{font:15px 'Segoe UI',sans-serif;color:#14233d;margin:24px auto;max-width:710px;padding:0 12px;overflow-wrap:anywhere}
@@ -104,7 +104,7 @@ internal sealed class ReceiptPreview : ContentPage
             footer{border-top:1px solid #aebdd2;margin-top:36px;padding-top:14px;color:#475569;font-size:12px}
             @media print{body{margin:0;padding:0}tr{break-inside:avoid} }
             </style></head><body>
-            <header>UniCore</header><h1>Payment receipt</h1>
+            <header>{{institutionHeader}}</header><h1>Payment receipt</h1>
             <small>{{tag}}RECEIPT &nbsp; {{H(payment.Receipt)}}</small>
             <table>
             <tr><th>Student</th><td>{{H(data.Student.Name)}}</td></tr>

@@ -34,7 +34,7 @@
                         Padding="4">
 
                         <Image
-                            Source="{Binding InstitutionLogo}"
+                            x:Name="InstitutionImage" Source="{Binding InstitutionLogo}"
                             Aspect="AspectFit" />
 
                     </Border>

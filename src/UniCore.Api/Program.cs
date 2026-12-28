@@ -82,5 +82,8 @@ app.MapGpaEndpoints();
 app.MapStudentResultEndpoints();
 app.MapStudentHome();
 app.MapFees();
+var localData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+if (string.IsNullOrWhiteSpace(localData)) throw new InvalidOperationException("Local application data unavailable.");
+app.MapInstitution(Path.Combine(localData, "UniCore", "Institution", "profile.json"));
 
 app.Run();

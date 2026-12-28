@@ -6,7 +6,7 @@ namespace UniCore.App.Views.Examinations;
 
 internal sealed class AdmitPreview : ContentPage
 {
-    internal AdmitPreview(ExaminationWorkspace.Card card, string time, string venue)
+    internal AdmitPreview(ExaminationWorkspace.Card card, string time, string venue, string institutionHeader)
     {
         var view = new Microsoft.Maui.Controls.WebView();
         var close = new Button { Text = "Close", CornerRadius = 8 };
@@ -72,7 +72,7 @@ internal sealed class AdmitPreview : ContentPage
         var tag = Environment.GetEnvironmentVariable("UNICORE_ADMIT_DEMO") == "1" ? "TEST COPY · " : "";
         view.Source = new HtmlWebViewSource { Html = $$"""
             <!doctype html><html><head><meta charset="utf-8">
-            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
             <style>
             @page { size:A4; margin:18mm }
             body{font:15px 'Segoe UI',sans-serif;color:#14233d;margin:24px auto;max-width:710px;padding:0 12px;overflow-wrap:anywhere}
@@ -84,7 +84,7 @@ internal sealed class AdmitPreview : ContentPage
             footer{border-top:1px solid #aebdd2;margin-top:36px;padding-top:14px;color:#475569;font-size:12px}
             @media print{body{margin:0;padding:0}tr{break-inside:avoid} }
             </style></head><body>
-            <header>UniCore</header><h1>Examination admit card</h1>
+            <header>{{institutionHeader}}</header><h1>Examination admit card</h1>
             <small>{{tag}}MANUAL AUTHORIZATION REQUIRED</small>
             <table>
             <tr><th>Student</th><td>{{H(card.FullName)}} &nbsp; / &nbsp; {{H(card.StudentNumber)}}</td></tr>

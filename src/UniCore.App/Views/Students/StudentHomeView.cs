@@ -220,7 +220,7 @@ public sealed class StudentHomeView : ContentView
                         if (transcript.Window == null || !ReferenceEquals(data, _home) || _section != 4) return;
                         if (sheet.StudentNumber != data.StudentNumber || sheet.Courses.Count == 0)
                             throw new InvalidOperationException();
-                        await transcript.Navigation.PushModalAsync(new TranscriptPreview(sheet));
+                        await transcript.Navigation.PushModalAsync(new TranscriptPreview(sheet, await InstitutionProfile.Header(transcript)));
                     }
                     catch (Exception)
                     {
@@ -273,7 +273,7 @@ public sealed class StudentHomeView : ContentView
                                 await export.Window.Page!.DisplayAlertAsync("Result changed", "Refresh your dashboard before exporting.", "OK");
                                 return;
                             }
-                            await export.Navigation.PushModalAsync(new PublishedResultPreview(data, item));
+                            await export.Navigation.PushModalAsync(new PublishedResultPreview(data, item, await InstitutionProfile.Header(export)));
                         }
                         catch (Exception)
                         {

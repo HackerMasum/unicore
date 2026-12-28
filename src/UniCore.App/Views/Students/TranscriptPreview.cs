@@ -6,7 +6,7 @@ namespace UniCore.App.Views.Students;
 
 internal sealed class TranscriptPreview : ContentPage
 {
-    internal TranscriptPreview(TranscriptData data)
+    internal TranscriptPreview(TranscriptData data, string institutionHeader)
     {
         var view = new Microsoft.Maui.Controls.WebView();
         var close = new Button { Text = "Close", CornerRadius = 8 };
@@ -98,7 +98,7 @@ internal sealed class TranscriptPreview : ContentPage
         }
         view.Source = new HtmlWebViewSource { Html = $$"""
             <!doctype html><html><head><meta charset="utf-8">
-            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
             <style>
             @page { size:A4; margin:15mm }
             body{font:14px/1.4 'Segoe UI',sans-serif;color:#172b45;margin:24px auto;max-width:830px;overflow-wrap:anywhere}
@@ -110,7 +110,7 @@ internal sealed class TranscriptPreview : ContentPage
             th:first-child,td:first-child{text-align:left;width:52%}tr{break-inside:avoid}
             p{color:#455773} @media print{body{margin:0;font-size:10pt} }
             </style></head><body>
-            <header>UniCore · {{test}}UNOFFICIAL STUDENT COPY</header><h1>Academic transcript preview</h1>
+            <header>{{institutionHeader}}<div style="font-size:12px;margin-top:8px">{{test}}UNOFFICIAL STUDENT COPY</div></header><h1>Academic transcript preview</h1>
             <b>{{H(data.Name)}} · {{H(data.StudentNumber)}}</b><br>{{H(data.Program)}} · {{H(data.Department)}}<br>
             Batch {{H(data.Batch)}} &nbsp; / &nbsp; Session {{H(data.AcademicSession)}}
             <p>Current active credit courses through the current semester. A single published exam may be non-final.
