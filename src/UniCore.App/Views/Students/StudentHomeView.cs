@@ -227,8 +227,39 @@ public sealed class StudentHomeView : ContentView
                 if (_published is null) { _panel.Children.Add(Caption("Results unavailable. Refresh to try again.", 14)); break; }
                 if (_published.Results.Count == 0) _panel.Children.Add(Caption("No results have been published for you yet.", 14));
                 foreach (var item in _published.Results)
+                {
                     Row($"{item.Code}   {item.Title}   |   {item.LetterGrade}",
                         $"{item.ExamDate:dd MMM yyyy}   ·   {item.Marks:0.##}/{item.MaximumMarks:0.##} ({item.Percentage:0.##}%)   ·   Grade point {item.GradePoint:0.00}");
+#if WINDOWS
+                    var export = RefreshButton();
+                    export.Text = "Result PDF";
+                    export.HorizontalOptions = LayoutOptions.Start;
+                    export.IsEnabled = item.PublishedUtc.HasValue && item.IsPassing.HasValue;
+                    export.Clicked += async (_, _) =>
+                    {
+                        if (!export.IsEnabled) return;
+                        export.IsEnabled = false;
+                        try
+                        {
+                            var current = await _api.StudentResultsAsync();
+                            if (export.Window == null || !ReferenceEquals(_home, data) || _section != 3) return;
+                            if (current.StudentNumber != data.StudentNumber || !current.Results.Contains(item))
+                            {
+                                await export.Window.Page!.DisplayAlertAsync("Result changed", "Refresh your dashboard before exporting.", "OK");
+                                return;
+                            }
+                            await export.Navigation.PushModalAsync(new PublishedResultPreview(data, item));
+                        }
+                        catch (Exception)
+                        {
+                            if (export.Window?.Page is Page page)
+                                await page.DisplayAlertAsync("Result PDF", "Unable to verify or open this result. Refresh and try again.", "OK");
+                        }
+                        finally { export.IsEnabled = true; }
+                    };
+                    _panel.Children.Add(export);
+#endif
+                }
                 break;
         }
     }

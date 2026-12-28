@@ -47,7 +47,11 @@ public sealed record StudentHomeData(string StudentNumber, string Name, string? 
     string? Program, string? Semester, string? Batch, string? Section, string? AcademicSession, bool TermMatched,
     List<StudentCourseCard> Courses, List<StudentCourseAttendance> Attendance, StudentCounts Overall, StudentProgress? Progress);
 public sealed record StudentGradeItem(string Code, string Title, DateOnly ExamDate, decimal Marks,
-    decimal MaximumMarks, decimal Percentage, string LetterGrade, decimal GradePoint);
+    decimal MaximumMarks, decimal Percentage, string LetterGrade, decimal GradePoint)
+{
+    public DateTimeOffset? PublishedUtc { get; init; }
+    public bool? IsPassing { get; init; }
+}
 public sealed record StudentPublishedData(string StudentNumber, List<StudentGradeItem> Results);
 
 public sealed class UserAdministrationApi(IAuthenticatedApiClient client)
